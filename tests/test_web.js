@@ -1,0 +1,90 @@
+// Offline DOM simulation. Only Node built-ins, no game or service connection.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const web = name => fs.readFileSync(path.join(__dirname, '..', 'web', name), 'utf8');
+const html = web('index.html');
+const elements = new Map();
+function get(selector) {
+  assert.ok(html.includes('id="' + selector.slice(1) + '"'), 'missing ' + selector);
+  if (!elements.has(selector)) elements.set(selector, {
+    innerHTML: '', value: '', textContent: '', events: {},
+    addEventListener(event, action) { this.events[event] = action; },
+    querySelectorAll() { return []; },
+    removeAttribute() {}, setAttribute() {}, reset() {}, scrollIntoView() {},
+  });
+  return elements.get(selector);
+}
+const document = { addEventListener() {}, querySelector: get, querySelectorAll: () => [] };
+const posted = [];
+let confirmMessage;
+const context = vm.createContext({
+  document, console, setTimeout: () => 1, clearTimeout() {},
+  confirm(message) { confirmMessage = message; return false; },
+  fetch: async (url, options) => {
+    if (options) posted.push(options);
+    throw new Error('offline');
+  },
+});
+const run = code => vm.runInContext(code, context);
+run(web('app.js'));
+const state = {
+  activeAccountId: 1, accounts: [{id: 1, displayName: 'A', pulls: 301, fiveStars: 1},
+    {id: 2, displayName: 'B', pulls: 0, fiveStars: 0}],
+  writeToken: 'test', poolDefs: [{poolId: '2001', name: '限时剧目', up: true}],
+  stats: {
+    overall: { total: 301, limitedUpRate: 100 },
+    pools: [{poolId: '2001', hasUp: true, counts: {'5': 1, '4': 0}, currentPity: 6,
+      hardPity: 100, remaining: 94, remainingCrystals: 15040, upCount: 1, offCount: 0}],
+    fiveStars: [{poolId: '2001', name: '灰姑娘', isUp: true, pullNo: 56, pity: 44, upPity: 56}],
+  },
+  records: Array.from({ length: 301 }, (_, id) => ({id, poolId: '2001', itemName: 'x', rarity: 3})),
+};
+const response = value => ({ok: true, json: async () => value});
+async function test() {
+  context.fetch = async () => response(state);
+  run('bindEvents()');
+  await run('loadState(1)');
+  const five = get('#five-stars').innerHTML.replace(/<[^>]+>/g, '');
+  assert.match(five, /第 56 抽 · 距上次 5★ 44 抽 · UP 保底 56 抽/);
+  assert.equal(get('#load-more').hidden, false);
+  get('#load-more').events.click();
+  assert.equal(get('#records-body').innerHTML.match(/<tr>/g).length, 301);
+  assert.equal(get('#load-more').hidden, true);
+  run("filterSearch = 'none'; focusPool('2001')");
+  assert.match(get('#record-count').textContent, /筛选后 301/);
+  const select = get('#account-select');
+  select.value = '2';
+  let fail;
+  context.fetch = () => new Promise((_, reject) => { fail = reject; });
+  const request = select.events.change({target: select});
+  assert.ok(get('#data-block').inert);
+  await run('deleteAccount()');
+  assert.equal(confirmMessage, undefined);
+  fail(new Error('offline'));
+  await request;
+  assert.equal(select.value, '1');
+  assert.equal(run('state.activeAccountId'), 1);
+  await run('deleteAccount()');
+  assert.match(confirmMessage, /「A」.*301/);
+  context.fetch = async (url, options) => {
+    if (options) posted.push(options);
+    return response({ok: true});
+  };
+  await run("postJson('/api/accounts', {})");
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].headers['X-Write-Token'], 'test');
+  let finishOld;
+  context.fetch = () => new Promise(resolve => { finishOld = resolve; });
+  const older = run('loadState(1)');
+  context.fetch = async () => response({...state, activeAccountId: 2});
+  await run('loadState(2)');
+  finishOld(response(state));
+  await older;
+  assert.equal(select.value, '2');
+  assert.equal(run('state.activeAccountId'), 2);
+  console.log('OK: timeline, load more, search, failed switch, stale response, delete guard, request header');
+}
+test().catch(err => { console.error(err); process.exitCode = 1; });

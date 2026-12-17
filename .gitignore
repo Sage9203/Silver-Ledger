@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# Local database sidecar files / backups (data/gacha.db is the tracked EMPTY template)
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+data/*.bak
+data/*.sqlite
+
+research/
