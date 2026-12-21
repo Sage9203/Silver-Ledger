@@ -29,6 +29,22 @@ class MergeTests(unittest.TestCase):
         self.s = Store(os.path.join(tmp.name, "db"))
         self.a = self.s.create_manual_account("A")
 
+    def test_reversed_ten_keeps_occurrences_and_flags_order(self):
+        batch = [ten()[3]] + [ten()[0]] * 9
+        self.s.merge_official(self.a, "2001", batch)
+        before = self.s.get_pulls(self.a)
+        self.assertEqual(compute_pool("2001", before)["currentPity"], 0)
+        result = self.s.merge_official(self.a, "2001", batch[::-1], summary=True)
+        self.assertEqual((result["inserted"], result["conflicts"]), (0, 1))
+        self.s.merge_official(self.a, "2001", batch)
+        after = self.s.snapshot(self.a)[2]
+        self.assertEqual([r["id"] for r in after], [r["id"] for r in before])
+        self.assertEqual(sum(r["item_name"] == "x" for r in after), 9)
+        stats = compute_pool("2001", after)
+        self.assertEqual(stats["pityStatus"], "order_unknown")
+        self.assertIsNone(stats["currentPity"])
+        self.assertIsNone(stats["remaining"])
+
     def check_order(self):
         rows = self.s.get_pulls(self.a)
         self.assertEqual([r["item_name"] for r in rows], [r["item_name"] for r in reversed(ten())])

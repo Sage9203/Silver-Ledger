@@ -34,26 +34,32 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
     pity_any = 0
     pity_up = 0
     history_error = False
+    uncertain = None
+    any_unknown = False
     for idx, row in enumerate(pulls, 1):
         rarity = int(row.get("rarity") or 3)
         is_up = bool(defn.get("up") and row.get("is_up"))
         if rarity in (3, 4, 5):
             counts[str(rarity)] += 1
+        if row.get("order_unknown"):
+            uncertain = "order_unknown"
+            any_unknown = True
+            pity_any = pity_up = 0
         pity_any += 1
         if basis == "up":
             pity_up += 1
         reset = rarity == 5 and (basis != "up" or is_up)
         counter = pity_up if basis == "up" else pity_any
-        if hard and (counter > hard or (counter == hard and not reset)):
+        if not uncertain and hard and (counter > hard or (counter == hard and not reset)):
             history_error = True
         if rarity == 5:
             ev = {
                 "id": row.get("id"), "pullNo": idx, "name": row.get("item_name"), "itemType": row.get("item_type"),
-                "date": row.get("pulled_at"), "isUp": is_up, "pity": pity_any,
-                "first": not five, "overLimit": bool(hard and (counter > hard or (counter == hard and not reset))),
+                "date": row.get("pulled_at"), "isUp": is_up, "pity": None if any_unknown else pity_any,
+                "first": not five, "overLimit": bool(not uncertain and hard and (counter > hard or (counter == hard and not reset))),
             }
             if basis == "up":
-                ev["upPity"] = pity_up
+                ev["upPity"] = None if uncertain else pity_up
             five.append(ev)
             if defn.get("up"):
                 if is_up:
@@ -62,11 +68,18 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
                 else:
                     off_count += 1
             pity_any = 0
+            if not row.get("order_unknown"):
+                any_unknown = False
+                if reset:
+                    uncertain = None
 
     current = pity_up if basis == "up" else pity_any
     anchored = bool(up_count if basis == "up" else five)
     if not pulls:
         status = "empty"
+    elif uncertain:
+        status = uncertain
+        current = None
     elif hard and current >= hard:
         status = "invalid"
     elif pool_id == "4001" and len(pulls) >= hard:
@@ -101,7 +114,7 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
         "currentPity": current,
         "pityStatus": status,
         "historyError": history_error,
-        "sinceAny": pity_any,
+        "sinceAny": None if any_unknown else pity_any,
         "remaining": remaining,
         "spentCrystals": len(pulls) * CRYSTALS_PER_PULL,
         "remainingCrystals": remaining * CRYSTALS_PER_PULL if remaining is not None else None,
