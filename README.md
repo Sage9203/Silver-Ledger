@@ -1,5 +1,7 @@
 # 白银账簿 Silver Ledger
 
+[![CI](https://github.com/Sage9203/Silver-Ledger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Sage9203/Silver-Ledger/actions/workflows/ci.yml)
+
 白银账簿是《白银之城》国服的非官方抽卡记录工具。你可以在本机查看各卡池的保底进度、五星时间线和 UP 占比，也可以用 JSON 或 CSV 备份、恢复记录。
 
 项目基于 [Wrhyija1379 的 SilverPalaceGachaStats](https://github.com/Wrhyija1379/SilverPalaceGachaStats) 独立开发。感谢原作者和贡献者提供国服同步、本地存储和统计功能。项目仍处于早期开发阶段，应用界面暂时沿用上游名称。
