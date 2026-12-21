@@ -36,7 +36,13 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
     history_error = False
     uncertain = None
     any_unknown = False
+    boundaries = {r["pulled_at"] for r in pulls if r.get("gap_before")}
     for idx, row in enumerate(pulls, 1):
+        if row.get("pulled_at") in boundaries:
+            boundaries.remove(row["pulled_at"])
+            uncertain = "continuity_unknown"
+            any_unknown = True
+            pity_any = pity_up = 0
         rarity = int(row.get("rarity") or 3)
         is_up = bool(defn.get("up") and row.get("is_up"))
         if rarity in (3, 4, 5):
@@ -109,6 +115,9 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
         "hasUp": bool(defn.get("up")),
         "rate": rate,
         "total": len(pulls),
+        "coverage": {"start": pulls[0].get("pulled_at") if pulls else None,
+                     "end": pulls[-1].get("pulled_at") if pulls else None,
+                     "hasUnverifiedBoundary": any(r.get("gap_before") for r in pulls)},
         "counts": counts,
         "fiveStars": five,
         "currentPity": current,

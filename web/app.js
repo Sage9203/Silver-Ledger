@@ -193,6 +193,7 @@ function renderPools() {
       (st.pityStatus === 'lower_bound' ? '至少 ' : '') + fmt(st.currentPity) + ' / ' + hard + ' 抽';
     const remaining = {
       empty: '暂无可用进度',
+      continuity_unknown: '前后记录未衔接，无法确认保底进度',
       order_unknown: '同秒记录顺序有变，已保留原顺序',
       invalid: '已达到硬保底但未重置，请核对记录',
       debut_limit: '已记录至少 50 抽，后续开放情况以游戏为准',

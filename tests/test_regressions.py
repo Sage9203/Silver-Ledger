@@ -45,6 +45,68 @@ class MergeTests(unittest.TestCase):
         self.assertIsNone(stats["currentPity"])
         self.assertIsNone(stats["remaining"])
 
+    def test_disjoint_files_do_not_imply_continuity(self):
+        self.s.import_records(self.a, [ten()[3]])
+        self.s.import_records(self.a, [dict(ten()[0], date="2026-12-02 08:00:00")])
+        stats = compute_pool("2001", self.s.get_pulls(self.a))
+        self.assertTrue(stats["coverage"]["hasUnverifiedBoundary"])
+        self.assertIsNone(stats["currentPity"])
+
+    def test_window_continuity_and_recovery(self):
+        old = dict(ten()[3], date="2026-01-01 08:00:00")
+        new = ten()[0]
+        def sync(batch):
+            self.s.merge_official(self.a, "2001", batch)
+            return compute_pool("2001", self.s.snapshot(self.a)[2])
+
+        self.assertEqual(sync([old])["currentPity"], 0)
+        for batch in ([new], [new], []):
+            st = sync(batch)
+            self.assertEqual(st["pityStatus"], "continuity_unknown")
+            self.assertEqual(st["total"], 2)
+            self.assertIsNone(st["currentPity"])
+            self.assertIsNone(st["remainingCrystals"])
+        for records in (import_payload(self.s.export_payload(self.a)), parse_csv(self.s.export_csv(self.a))):
+            other = self.s.create_manual_account("copy")
+            self.s.import_records(other, records)
+            self.assertEqual(compute_pool("2001", self.s.get_pulls(other))["pityStatus"], "continuity_unknown")
+        bridged = sync([new, old])
+        self.assertEqual((bridged["pityStatus"], bridged["currentPity"]), ("known", 1))
+        reset = sync([dict(old, date="2026-12-03 08:00:00")])
+        self.assertEqual(reset["currentPity"], 0)
+        self.assertIsNone(reset["fiveStars"][-1]["pity"])
+
+    def test_older_file_imported_last(self):
+        self.s.import_records(self.a, [ten()[0]])
+        older = [dict(ten()[3], date="2026-01-01 08:00:00")]
+        self.s.import_records(self.a, older, preview=True)
+        self.assertFalse(self.s.get_pulls(self.a)[0]["gap_before"])
+        self.s.import_records(self.a, older)
+        rows = self.s.get_pulls(self.a)
+        self.assertEqual([r["gap_before"] for r in rows], [0, 1])
+        self.assertIsNone(compute_pool("2001", rows)["currentPity"])
+
+    def test_restore_flags_on_existing_records(self):
+        self.s.import_records(self.a, [dict(ten()[0], order_unknown=True, gap_before=True)])
+        for records in (import_payload(self.s.export_payload(self.a)), parse_csv(self.s.export_csv(self.a))):
+            other = self.s.create_manual_account("copy")
+            self.s.import_records(other, [ten()[0]])
+            self.s.import_records(other, records, preview=True)
+            self.assertFalse(self.s.get_pulls(other)[0]["order_unknown"])
+            self.s.import_records(other, records)
+            self.s.import_records(other, [ten()[0]])
+            row, = self.s.get_pulls(other)
+            self.assertEqual((row["order_unknown"], row["gap_before"]), (1, 1))
+
+    def test_delete_keeps_boundary_in_same_pool(self):
+        self.s.import_records(self.a, [dict(ten()[3], date="2026-01-01 08:00:00")])
+        self.s.import_records(self.a, [ten()[0], dict(ten()[1], date="2026-12-03 08:00:00")])
+        self.s.import_records(self.a, [dict(ten()[0], pool_id="1001", date="2026-12-02 08:00:00")])
+        self.s.delete_pull(self.a, self.s.get_pulls(self.a, "2001")[1]["id"])
+        self.assertFalse(self.s.get_pulls(self.a, "1001")[0]["gap_before"])
+        stats = compute_pool("2001", self.s.get_pulls(self.a, "2001"))
+        self.assertIsNone(stats["currentPity"])
+
     def check_order(self):
         rows = self.s.get_pulls(self.a)
         self.assertEqual([r["item_name"] for r in rows], [r["item_name"] for r in reversed(ten())])

@@ -151,6 +151,7 @@ def parse_record(raw: dict) -> dict | None:
             raise InputError("同秒位置无效") from None
     return dict(pool_id=pid, pool_name=definition["name"], item_name=name, item_type=kind,
                 level=level, rarity=rarity, is_up=int(is_up), pulled_at=parse_time(date), seen_order=order,
+                gap_before=int(parse_flag(raw.get("gap_before", False))),
                 order_unknown=int(parse_flag(raw.get("order_unknown", False))))
 
 
@@ -182,6 +183,8 @@ class Store:
         with self._lock, self._connect() as con:
             con.executescript(SCHEMA)
             columns = {row["name"] for row in con.execute("PRAGMA table_info(pulls)")}
+            if "gap_before" not in columns:
+                con.execute("ALTER TABLE pulls ADD COLUMN gap_before INTEGER NOT NULL DEFAULT 0")
             if "order_unknown" not in columns:
                 con.execute("ALTER TABLE pulls ADD COLUMN order_unknown INTEGER NOT NULL DEFAULT 0")
             con.commit()
@@ -301,15 +304,33 @@ class Store:
                 con.execute("PRAGMA query_only = ON")
             con.execute("BEGIN IMMEDIATE" if not preview else "BEGIN")
             existing = defaultdict(list)
+            saved_dates = defaultdict(set)
             for old in con.execute(
                 "SELECT * FROM pulls WHERE account_id=? ORDER BY seen_order DESC,id", (account_id,)
             ):
                 key = old["pool_id"], old["pulled_at"]
+                if source == "import" and not preview:
+                    saved_dates[old["pool_id"]].add(old["pulled_at"])
                 if key in groups:
                     existing[key].append(old)
                 elif (official and records and old["source"] == "official" and old["pool_id"] == pool_id
                       and old["pulled_at"] >= records[0]["pulled_at"]):
                     raise InputError("官方窗口缺少已有记录，已保留原数据")
+            # Adjacent seconds need a common snapshot, regardless of file order.
+            for pid, saved in saved_dates.items():
+                incoming = {date for pool, date in groups if pool == pid}
+                if not incoming:
+                    continue
+                dates = sorted(saved | incoming)
+                for left, right in zip(dates, dates[1:]):
+                    if (left in saved and right in saved) or (left in incoming and right in incoming):
+                        continue
+                    if right in incoming:
+                        for row in groups[pid, right]:
+                            row["gap_before"] = 1
+                    else:
+                        con.execute("UPDATE pulls SET gap_before=1 WHERE account_id=? AND pool_id=? AND pulled_at=?",
+                                    (account_id, pid, right))
             for key, batch in groups.items():
                 old_rows = existing[key]
                 available = defaultdict(deque)
@@ -325,6 +346,12 @@ class Store:
                 for row in batch:
                     copies = available[_identity(row)]
                     matches.append(copies.popleft() if copies else None)
+                if source == "import" and not preview:
+                    for row, old in zip(batch, matches):
+                        if old and (row["order_unknown"] > old["order_unknown"] or row["gap_before"] > old["gap_before"]):
+                            con.execute("UPDATE pulls SET order_unknown=max(order_unknown, ?), "
+                                        "gap_before=max(gap_before, ?) WHERE id=?",
+                                        (row["order_unknown"], row["gap_before"], old["id"]))
                 extras = [r for copies in available.values() for r in copies]
                 if official and any(r["source"] == "official" for r in extras):
                     raise InputError("官方同秒记录不完整或有变动，已保留原数据")
@@ -383,13 +410,23 @@ class Store:
                         continue
                     cur = con.execute(
                         """INSERT INTO pulls(account_id,pool_id,pool_name,item_type,item_name,level,rarity,is_up,
-                                             pulled_at,seen_order,source,imported_at,order_unknown)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                             pulled_at,seen_order,source,imported_at,order_unknown,gap_before)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (account_id, row["pool_id"], row["pool_name"], row["item_type"], row["item_name"],
-                         row["level"], row["rarity"], row["is_up"], row["pulled_at"], order, source, ts, row["order_unknown"]))
+                         row["level"], row["rarity"], row["is_up"], row["pulled_at"], order, source, ts, row["order_unknown"], row["gap_before"]))
                     inserted += 1
                     if source == "manual":
                         manual_id = int(cur.lastrowid)
+            if official and records:
+                # A window covers its internal boundaries, never the one before its first second.
+                start = records[0]["pulled_at"]
+                args = (account_id, pool_id, start)
+                con.execute("UPDATE pulls SET gap_before=0 WHERE account_id=? AND pool_id=? "
+                            "AND pulled_at>? AND pulled_at<=? AND gap_before=1", (*args, records[-1]["pulled_at"]))
+                if not existing[pool_id, start] and con.execute(
+                    "SELECT 1 FROM pulls WHERE account_id=? AND pool_id=? AND pulled_at<? LIMIT 1", args
+                ).fetchone():
+                    con.execute("UPDATE pulls SET gap_before=1 WHERE account_id=? AND pool_id=? AND pulled_at=?", args)
             if official:
                 con.execute("INSERT OR REPLACE INTO pool_sync VALUES (?,?,?)", (account_id, pool_id, ts))
             con.commit()
@@ -412,6 +449,13 @@ class Store:
 
     def delete_pull(self, account_id: int, pull_id: int) -> bool:
         with self._lock, self._connect() as con:
+            # The boundary belongs to the second, or the next surviving second in this pool.
+            con.execute("""UPDATE pulls SET gap_before=1 WHERE id=(
+                SELECT next.id FROM pulls AS victim JOIN pulls AS next
+                  ON next.account_id=victim.account_id AND next.pool_id=victim.pool_id
+                 AND next.pulled_at>=victim.pulled_at AND next.id!=victim.id
+                WHERE victim.id=? AND victim.account_id=? AND victim.gap_before=1
+                ORDER BY next.pulled_at LIMIT 1)""", (pull_id, account_id))
             cur = con.execute("DELETE FROM pulls WHERE id=? AND account_id=?", (pull_id, account_id))
             con.commit()
             return cur.rowcount > 0
@@ -447,7 +491,7 @@ class Store:
                     "pool_id": r["pool_id"], "pool_name": r["pool_name"], "item_type": r["item_type"],
                     "item_name": r["item_name"], "rarity": r["rarity"], "is_up": bool(r["is_up"]),
                     "level": r["level"], "pulled_at": r["pulled_at"], "source": r["source"], "seen_order": r["seen_order"],
-                    "order_unknown": bool(r["order_unknown"]),
+                    "order_unknown": bool(r["order_unknown"]), "gap_before": bool(r["gap_before"]),
                 }
                 for r in rows
             ],
@@ -463,10 +507,10 @@ class Store:
             return text
 
         w = csv.writer(out, lineterminator="\n", quoting=csv.QUOTE_ALL)
-        w.writerow(["pulled_at", "pool_id", "pool_name", "item_type", "item_name", "rarity", "is_up", "level", "source", "seen_order", "order_unknown"])
+        w.writerow(["pulled_at", "pool_id", "pool_name", "item_type", "item_name", "rarity", "is_up", "level", "source", "seen_order", "order_unknown", "gap_before"])
         for r in payload["records"]:
             w.writerow([r["pulled_at"], r["pool_id"], cell(r["pool_name"]), cell(r["item_type"]), cell(r["item_name"]),
-                        r["rarity"], "1" if r["is_up"] else "0", r["level"], r["source"], r["seen_order"], int(r["order_unknown"])])
+                        r["rarity"], "1" if r["is_up"] else "0", r["level"], r["source"], r["seen_order"], int(r["order_unknown"]), int(r["gap_before"])])
         return out.getvalue()
 
 

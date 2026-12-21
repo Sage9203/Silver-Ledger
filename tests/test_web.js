@@ -47,6 +47,16 @@ async function test() {
   context.fetch = async () => response(state);
   run('bindEvents()');
   await run('loadState(1)');
+  const pool = state.stats.pools[0];
+  const original = {...pool};
+  for (const pityStatus of ['order_unknown', 'continuity_unknown']) {
+    Object.assign(pool, {pityStatus, currentPity: null, remaining: null, remainingCrystals: null});
+    run('renderPools()');
+    const card = get('#pool-grid').innerHTML;
+    assert.match(card, /暂无法确定/);
+    assert.doesNotMatch(card, /最多再抽|null 抽/);
+  }
+  state.stats.pools[0] = original;
   const five = get('#five-stars').innerHTML.replace(/<[^>]+>/g, '');
   assert.match(five, /第 56 抽 · 距上次 5★ 44 抽 · UP 保底 56 抽/);
   assert.equal(get('#load-more').hidden, false);
