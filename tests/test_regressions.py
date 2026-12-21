@@ -309,6 +309,10 @@ class LocalApiTests(unittest.TestCase):
         payload = {"account": {"role_id": "other"}, "records": ten()}
         self.assertEqual(post("/api/import", {"accountId": self.a, "text": json.dumps(payload)}), 400)
         self.assertFalse(self.app.store.get_pulls(self.a))
+        self.assertEqual(post("/api/exit", {}, **{"X-Write-Token": ""}), 403)
+        with self.app.sync_lock:
+            self.assertEqual(post("/api/exit", {}), 409)
+        self.assertEqual(post("/api/exit", {}), 200)
 
     def test_partial_sync_offline(self):
         session = SimpleNamespace(server_id="demo", role_id="private-demo-1234")

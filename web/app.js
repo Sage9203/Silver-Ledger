@@ -63,6 +63,7 @@ function lockActions() {
   const locked = loading || busy || !state;
   $('#account-select').disabled = locked || !state?.accounts.length;
   $('#sync-btn').disabled = locked;
+  $('#exit-btn').disabled = locked;
   $('#refresh-btn').disabled = loading || busy;
   $('#data-block').inert = locked;
   $('#records-block').inert = locked;
@@ -479,6 +480,15 @@ async function deleteAccount() {
 // --------------------------------------------------------------------------- events
 
 function bindEvents() {
+  $('#exit-btn').addEventListener('click', async () => {
+    if (busy || loading || !state) return;
+    const result = await postJson('/api/exit', {});
+    if (!result.ok) return showNotice(result.error, 'warn');
+    const message = document.createElement('p');
+    message.className = 'notice';
+    message.textContent = '白银账簿已退出，可以关闭此页面。';
+    document.body.replaceChildren(message);
+  });
   $('#sync-btn').addEventListener('click', doSync);
   $('#refresh-btn').addEventListener('click', async () => { if (await reload()) toast('已刷新'); });
   $('#account-select').addEventListener('change', async (ev) => {

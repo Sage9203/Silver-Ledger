@@ -259,7 +259,12 @@ def make_handler(app: App):
                 self._error(str(exc), 400)
                 return
             try:
-                if path == "/api/sync":
+                if path == "/api/exit":
+                    if not app.sync_lock.acquire(blocking=False):
+                        return self._error("正在同步，请等同步完成后再退出", 409)
+                    self._json({"ok": True})
+                    self.server.shutdown()
+                elif path == "/api/sync":
                     self._json(app.sync())
                 elif path == "/api/accounts":
                     name = str(data.get("displayName") or "").strip()
