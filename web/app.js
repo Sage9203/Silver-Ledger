@@ -427,10 +427,10 @@ async function onImportFile(file) {
   const plan = await postJson('/api/import', { ...body, preview: true });
   if (!plan.ok) { showNotice('导入检查失败：' + plan.error, 'err'); return; }
   if (busy || loading || target.id !== state.activeAccountId) { showNotice('档案已变更，导入已取消', 'warn'); return; }
-  if (!confirm(`导入到「${target.displayName}」？预计新增 ${plan.inserted} 条，跳过 ${plan.skipped} 条，同秒需核对 ${plan.conflicts} 条。请确认文件所属账号。`)) return;
+  if (!confirm(`导入到「${target.displayName}」？预计新增 ${plan.inserted} 条，更新 ${plan.updated} 条，跳过 ${plan.skipped} 条，同秒需核对 ${plan.conflicts} 条。请确认文件所属账号。`)) return;
   const res = await postJson('/api/import', body);
   if (res.ok) {
-    showNotice(`导入完成：新增 ${res.inserted} 条，跳过重复 ${res.skipped} 条` + (res.invalid ? `，无法解析 ${res.invalid} 条` : ''), 'ok', 5000);
+    showNotice(`导入完成：新增 ${res.inserted} 条，更新 ${res.updated} 条，跳过重复 ${res.skipped} 条` + (res.invalid ? `，无法解析 ${res.invalid} 条` : ''), 'ok', 5000);
     await reload();
   } else {
     showNotice('导入失败：' + (res.error || '未知错误'), 'err', 6000);

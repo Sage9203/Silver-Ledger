@@ -298,6 +298,7 @@ class Store:
             groups[row["pool_id"], row["pulled_at"]].append(row)
         official = source == "official"
         inserted = skipped = conflicts = 0
+        updated = set()
         ts = now_str()
         with self._lock, self._connect() as con:
             if preview:
@@ -346,9 +347,12 @@ class Store:
                 for row in batch:
                     copies = available[_identity(row)]
                     matches.append(copies.popleft() if copies else None)
-                if source == "import" and not preview:
+                if source == "import":
                     for row, old in zip(batch, matches):
                         if old and (row["order_unknown"] > old["order_unknown"] or row["gap_before"] > old["gap_before"]):
+                            updated.add(old["id"])
+                            if preview:
+                                continue
                             con.execute("UPDATE pulls SET order_unknown=max(order_unknown, ?), "
                                         "gap_before=max(gap_before, ?) WHERE id=?",
                                         (row["order_unknown"], row["gap_before"], old["id"]))
@@ -361,6 +365,8 @@ class Store:
                     if any(_identity(old) not in ordered for old in old_rows if old["source"] == "official" or (not extras and len(batch) == len(old_rows))):
                         if extras or len(batch) != len(old_rows):
                             raise InputError("同秒顺序有变，无法合并新增记录，已保留原数据")
+                        if source == "import":
+                            updated.update(old["id"] for old in old_rows if not old["order_unknown"])
                         if not preview:
                             con.execute("UPDATE pulls SET order_unknown=1 WHERE account_id=? AND pool_id=? AND pulled_at=?",
                                         (account_id, *key))
@@ -432,7 +438,7 @@ class Store:
             con.commit()
         if source == "manual":
             return manual_id
-        return dict(inserted=inserted, skipped=skipped, conflicts=conflicts, invalid=0)
+        return dict(inserted=inserted, updated=len(updated), skipped=skipped - len(updated), conflicts=conflicts, invalid=0)
 
     def merge_official(self, account_id: int, pool_id: str, rows: list[dict], *, summary=False):
         # Newest first, including within a single second. Reject suspect snapshots atomically.

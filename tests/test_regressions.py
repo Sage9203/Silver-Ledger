@@ -91,10 +91,13 @@ class MergeTests(unittest.TestCase):
         for records in (import_payload(self.s.export_payload(self.a)), parse_csv(self.s.export_csv(self.a))):
             other = self.s.create_manual_account("copy")
             self.s.import_records(other, [ten()[0]])
-            self.s.import_records(other, records, preview=True)
+            plan = self.s.import_records(other, records, preview=True)
             self.assertFalse(self.s.get_pulls(other)[0]["order_unknown"])
-            self.s.import_records(other, records)
-            self.s.import_records(other, [ten()[0]])
+            result = self.s.import_records(other, records)
+            self.assertEqual(plan, result)
+            self.assertEqual((result["inserted"], result["updated"], result["skipped"]), (0, 1, 0))
+            repeat = self.s.import_records(other, [ten()[0]])
+            self.assertEqual((repeat["updated"], repeat["skipped"]), (0, 1))
             row, = self.s.get_pulls(other)
             self.assertEqual((row["order_unknown"], row["gap_before"]), (1, 1))
 
