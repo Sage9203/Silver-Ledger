@@ -10,3 +10,5 @@ data/*.bak
 data/*.sqlite
 
 research/
+.venv/
+data/*.sqlite-*
