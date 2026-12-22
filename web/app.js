@@ -564,6 +564,13 @@ function bindEvents() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Let the launcher tag this specific window once, independent of the app name.
+  if (/^#sl-[a-f0-9]{12}$/.test(location.hash)) {
+    const title = document.title;
+    document.title = title + ' ' + location.hash.slice(1);
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => { document.title = title; }, 3000);
+  }
   bindEvents();
   lockActions();
   let saved = null;

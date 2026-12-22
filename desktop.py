@@ -2,6 +2,7 @@
 import ctypes
 import msvcrt
 import os
+import secrets
 import sqlite3
 import threading
 import time
@@ -21,11 +22,31 @@ def open_page(port):
         alert(f"无法打开默认浏览器。请检查默认应用设置，或访问 {url}")
 
 
+def show_window(lock, port, tag):
+    # Serialize browser startup as well as service startup.
+    lock.seek(64)
+    try:
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        return
+    try:
+        from ledger_window import show
+        if not show(port, tag):
+            open_page(port)
+    except TimeoutError:
+        alert(f"未检测到应用窗口。请在浏览器打开 http://127.0.0.1:{port}/")
+    except Exception:
+        open_page(port)
+    finally:
+        lock.seek(64)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def open_when_ready(lock):
     # The first launch may still be preparing the database.
     for _ in range(40):
         lock.seek(1)
-        raw = lock.read(5)
+        raw, _, tag = lock.read(48).partition(b" ")
         if raw.isdigit() and 0 < int(raw) <= 65535:
             port = int(raw)
             conn = HTTPConnection("127.0.0.1", port, timeout=0.5)
@@ -33,7 +54,7 @@ def open_when_ready(lock):
                 conn.request("GET", "/")
                 response = conn.getresponse()
                 if response.status == 200 and response.getheader("Server", "").startswith("SilverPalaceGachaStats/"):
-                    open_page(port)
+                    show_window(lock, port, tag.decode("ascii") or f"sl-{port:012x}")
                     return
             except (OSError, HTTPException):
                 pass
@@ -61,13 +82,10 @@ def main():
 
         os.environ["SPE_GACHA_DB"] = str(data / "ledger.sqlite")
         app = App(str(root))
-        try:
-            server = make_server(app, port=8765)
-        except OSError:
-            server = make_server(app)
-        with server:
+        # A fixed address can be shared by two HTTPServer instances on Windows.
+        with make_server(app, port=0) as server:
             lock.seek(1)
-            lock.write(str(server.server_port).encode("ascii"))
+            lock.write(f"{server.server_port} sl-{secrets.token_hex(6)}".encode("ascii"))
             threading.Thread(target=open_when_ready, args=(lock,), daemon=True).start()
             server.serve_forever(poll_interval=0.2)
 
