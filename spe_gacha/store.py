@@ -142,13 +142,13 @@ def parse_record(raw: dict) -> dict | None:
     up = raw.get("is_up")
     if level not in (None, ""):
         if str(level) not in ("0", "1", "2", "3", "4"):
-            raise InputError("未知 level")
+            raise InputError("无法识别记录中的星级编码")
         level = int(level)
         rarity, is_up = LEVEL_RARITY[level], LEVEL_IS_UP[level]
         if stars not in (None, "") and str(stars) != str(rarity):
-            raise InputError("星级与 level 冲突")
+            raise InputError("星级与记录中的编码不符")
         if up not in (None, "") and parse_flag(up) != is_up:
-            raise InputError("UP 与 level 冲突")
+            raise InputError("UP 标记与星级编码不符")
     else:
         if str(stars) not in ("3", "4", "5"):
             raise InputError("星级应为 3、4 或 5")
@@ -405,7 +405,7 @@ class Store:
                     existing[key].append(old)
                 elif (official and records and old["source"] == "official" and old["pool_id"] == pool_id
                       and old["pulled_at"] >= records[0]["pulled_at"]):
-                    raise InputError("官方窗口缺少已有记录，已保留原数据")
+                    raise InputError("本次同步缺少部分已有记录，已保留原数据")
             # Adjacent seconds need a common snapshot, regardless of file order.
             for pid, saved in saved_dates.items():
                 incoming = {date for pool, date in groups if pool == pid}
@@ -472,7 +472,7 @@ class Store:
                     skipped += len(batch)
                     continue
                 if source == "manual" and matches[0] is not None:
-                    raise InputError("同秒已有相同记录，未重复添加。真实多份请整组导入")
+                    raise InputError("同秒已有相同记录，未重复添加。若确有多份，请整组导入")
                 # Complete snapshots restore v1 array order. A fragment with explicit
                 # order retains the original sort keys, including holes from deletions.
                 complete = not extras and len(batch) > len(old_rows)

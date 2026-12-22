@@ -300,7 +300,7 @@ def _kv_string(val: bytes | None) -> str:
 def _decrypt_one_key(data_dir: str, val: bytes) -> dict:
     mk_path = os.path.join(data_dir, ".kv_mk.bin")
     if not os.path.isfile(mk_path):
-        raise SessionError("找不到 .kv_mk.bin —— 请先启动游戏登录一次")
+        raise SessionError("未找到登录信息，请先登录游戏。")
     try:
         mk = _dpapi_unprotect(open(mk_path, "rb").read())
         hexd = hashlib.sha256(mk).hexdigest()
@@ -315,7 +315,7 @@ def _decrypt_one_key(data_dir: str, val: bytes) -> dict:
     except SessionError:
         raise
     except Exception as exc:  # noqa: BLE001
-        raise SessionError("读取本地登录态失败（可能登录数据损坏或已过期）") from exc
+        raise SessionError("无法读取登录信息，请重新登录游戏。") from exc
 
 
 def load_session(game_root: str | None = None) -> LocalSession:
@@ -323,18 +323,18 @@ def load_session(game_root: str | None = None) -> LocalSession:
     root = game_root or find_game_root()
     data_dir = _data_dir(root)
     if not data_dir:
-        raise SessionError("找不到游戏登录数据（Saved/HeSDK/Data）。请先启动《白银之城》并登录。")
+        raise SessionError("未找到游戏登录记录，请先登录《白银之城》。")
     items = read_he_kv(data_dir)
     if "HeSDKAccount.HeSDKUserInfo_onekey" not in items:
-        raise SessionError("本地没有 HeSDK 登录会话，请先启动游戏并登录一次。")
+        raise SessionError("请先在这台电脑上登录游戏。")
     user = _decrypt_one_key(data_dir, items["HeSDKAccount.HeSDKUserInfo_onekey"])
     channel_token = str(user.get("ChannelToken") or "")
     hei_token = str(user.get("HeiToken") or "")
     if not channel_token or not hei_token:
-        raise SessionError("本地登录会话缺少令牌，请重新启动游戏登录。")
+        raise SessionError("登录信息不完整，请重新登录游戏。")
     udid = get_device_udid()
     if not udid:
-        raise SessionError("读不到启动器的 DeviceUDID（注册表 SilverPalaceLauncherCN）")
+        raise SessionError("未找到设备信息，请通过国服启动器进入游戏后重试。")
     server_id = _kv_string(items.get("HeSDKUserInfo.HeSDKGameServerId")) or str(user.get("ServerId") or "")
     role_id = _kv_string(items.get("HeSDKUserInfo.HeSDKGameRoleId"))
     user_id = _kv_string(items.get("HeSDKUserInfo.HeSDKGameUserId")) or str(user.get("SdkUid") or "")
@@ -394,11 +394,11 @@ def _sdk_authorize(session: LocalSession) -> str:
     except requests.Timeout:
         raise SessionError("登录服务请求超时") from None
     except requests.RequestException:
-        raise SessionError("无法连接 HeSDK 登录服务，请检查网络") from None
+        raise SessionError("无法连接游戏登录服务，请检查网络") from None
     try:
         j = r.json()
     except Exception as exc:  # noqa: BLE001
-        raise SessionError("HeSDK 返回异常（HTTP %s）" % r.status_code) from exc
+        raise SessionError("登录服务异常（HTTP %s）" % r.status_code) from exc
     if not isinstance(j, dict) or "code" not in j:
         raise SessionError("登录服务响应格式异常")
     if j.get("code") != 0:
@@ -407,12 +407,12 @@ def _sdk_authorize(session: LocalSession) -> str:
         raw = base64.b64decode(j["data"])
         data = json.loads(AESGCM(sym).decrypt(raw[:12], raw[12:], None))
     except Exception as exc:  # noqa: BLE001
-        raise SessionError("无法解密 HeSDK 登录响应") from exc
+        raise SessionError("无法读取登录结果，请重新登录游戏。") from exc
     if not isinstance(data, dict):
         raise SessionError("登录服务响应格式异常")
     ticket = str(data.get("ticket") or "")
     if not ticket:
-        raise SessionError("HeSDK 未返回 ticket，请重新登录游戏后再试。")
+        raise SessionError("登录验证未完成，请重新登录游戏后再试。")
     return ticket
 
 
@@ -432,7 +432,7 @@ def _get_pool_token(session: LocalSession, ticket: str, pool_id: str) -> str:
     except requests.Timeout:
         raise SessionError("卡池连接请求超时") from None
     except requests.RequestException:
-        raise SessionError("无法连接破幕记录服务（gacha redirect）") from None
+        raise SessionError("无法连接破幕记录服务，请稍后重试。") from None
     if not 200 <= r.status_code < 300:
         raise SessionError(f"卡池连接失败（HTTP {r.status_code}）")
     if r.headers.get("content-type", "").startswith("application/json"):
@@ -447,7 +447,7 @@ def _get_pool_token(session: LocalSession, ticket: str, pool_id: str) -> str:
             raise SessionError("破幕记录服务返回无法解析的响应") from exc
     m = re.search(r'GACHA_ACCESS_TOKEN\s*=\s*"([^"]*)"', r.text)
     if not m or not m.group(1):
-        raise SessionError("获取破幕记录令牌失败，请在游戏内打开一次『破幕记录』后再试")
+        raise SessionError("无法读取破幕记录，请在游戏内打开「破幕记录」后重试。")
     return m.group(1)
 
 

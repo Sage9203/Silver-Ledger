@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""白银之城 · 抽卡统计 — local web app entry point.
+"""白银账簿 · Silver Ledger — local web app entry point.
 
 Usage:
     python app.py                 # start local server and open the browser
@@ -23,7 +23,7 @@ from spe_gacha.server import App, make_server  # noqa: E402
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Silver Palace gacha stats — local web app")
+    parser = argparse.ArgumentParser(description="白银账簿 · Silver Ledger")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--host", choices=("127.0.0.1", "localhost"), default="127.0.0.1")
@@ -46,13 +46,13 @@ def main(argv=None) -> int:
 
     url = "http://%s:%d/" % (args.host, httpd.server_address[1])
     print("=" * 56)
-    print("  白银之城 · 抽卡统计（本地网页）")
+    print("  白银账簿 · Silver Ledger（本地网页）")
     print("=" * 56)
     print("  本地地址: " + url)
     print("  数据文件: " + app.db_path)
     print("  按 Ctrl+C 退出。关闭本窗口后页面也会停止服务。")
     print("-" * 56)
-    print("  首次使用：点「从游戏同步官方记录」按钮")
+    print("  首次使用请点击「同步记录」")
     print("  需要本机已启动过《白银之城》并登录国服账号。")
     print()
 
