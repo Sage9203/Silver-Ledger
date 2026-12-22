@@ -45,6 +45,40 @@ class MergeTests(unittest.TestCase):
         self.assertIsNone(stats["currentPity"])
         self.assertIsNone(stats["remaining"])
 
+    def test_restore_conflict_over_existing_group(self):
+        batch = [ten()[3]] + [ten()[0]] * 9
+        self.s.merge_official(self.a, "2001", batch)
+        clean = self.s.export_payload(self.a)["records"]
+        self.s.merge_official(self.a, "2001", batch[::-1])
+        for backup in (self.s.export_payload(self.a)["records"], parse_csv(self.s.export_csv(self.a))):
+            other = self.s.create_manual_account("copy")
+            self.s.import_records(other, clean)
+            self.s.import_records(other, backup, preview=True)
+            self.assertFalse(any(r["order_unknown"] for r in self.s.get_pulls(other)))
+            self.s.import_records(other, backup)
+            self.s.import_records(other, clean)
+            self.assertIsNone(compute_pool("2001", self.s.get_pulls(other))["currentPity"])
+
+    def test_conflict_only_affects_possible_resets(self):
+        up = dict(rarity=5, is_up=True, pulled_at="a")
+        x = dict(rarity=3, pulled_at="b", order_unknown=True)
+        for other, since in ((x, 2), (dict(x, rarity=5), None)):
+            st = compute_pool("2001", [up, x, other])
+            self.assertEqual((st["currentPity"], st["sinceAny"]), (2, since))
+
+        both = [dict(up, order_unknown=True)] * 2
+        self.assertEqual(compute_pool("2001", both)["currentPity"], 0)
+
+    def test_provable_limit_after_conflict(self):
+        up = dict(rarity=5, is_up=True, pulled_at="a", order_unknown=True)
+        x = dict(rarity=3, pulled_at="a")
+        for count in (99, 100, 101):
+            rows = [up, x] + [dict(x, pulled_at="b")] * count
+            st = compute_pool("2001", rows + [dict(up, pulled_at="c", order_unknown=False)])
+            self.assertEqual(st["historyError"], count >= 100)
+            self.assertEqual(st["fiveStars"][-1]["overLimit"], count >= 100)
+            self.assertEqual(st["currentPity"], 0)
+
     def check_order(self):
         rows = self.s.get_pulls(self.a)
         self.assertEqual([r["item_name"] for r in rows], [r["item_name"] for r in reversed(ten())])

@@ -325,6 +325,10 @@ class Store:
                 for row in batch:
                     copies = available[_identity(row)]
                     matches.append(copies.popleft() if copies else None)
+                if source == "import" and not preview:
+                    con.executemany("UPDATE pulls SET order_unknown=1 WHERE id=?",
+                                    [(old["id"],) for row, old in zip(batch, matches)
+                                     if old and row["order_unknown"] and not old["order_unknown"]])
                 extras = [r for copies in available.values() for r in copies]
                 if official and any(r["source"] == "official" for r in extras):
                     raise InputError("官方同秒记录不完整或有变动，已保留原数据")
