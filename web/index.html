@@ -104,6 +104,17 @@
           <h2><span class="num">04</span> 数据管理</h2>
           <span class="hint">本地 SQLite · 导出备份 / 导入迁移 / 手动补录</span>
         </div>
+        <section class="panel backup-panel">
+          <h3>整本备份与恢复</h3>
+          <p class="muted small" id="backup-time"></p>
+          <div class="btn-row">
+            <button type="button" class="btn" id="backup-now">立即备份</button>
+            <button type="button" class="btn ghost" id="backup-open">打开备份目录</button>
+            <label>历史备份 <select id="backup-list"></select></label>
+            <button type="button" class="btn" id="backup-restore">恢复所选备份</button>
+          </div>
+          <div id="backup-result" role="status" class="small"></div>
+        </section>
         <div class="data-grid">
           <div class="panel">
             <h3>导出 / 导入</h3>

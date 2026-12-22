@@ -9,9 +9,10 @@ import sqlite3
 import threading
 import uuid
 from collections import defaultdict, deque
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 
+from .backups import VERSION, BackupError, Backups, validate
 from .he_sdk import LEVEL_IS_UP, LEVEL_RARITY, POOL_DEFS
 
 SCHEMA = """
@@ -173,7 +174,10 @@ class Store:
         self.db_path = os.path.abspath(db_path)
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._lock = threading.RLock()
+        self.backups = Backups(self.db_path)
+        self.backup_warning = None
         self._init_schema()
+        self.daily_backup()
 
     # --------------------------------------------------------------- basic
     @contextmanager
@@ -187,15 +191,48 @@ class Store:
         finally:
             con.close()
 
+    @staticmethod
+    def _migrate(con):
+        con.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
+        columns = {row[1] for row in con.execute("PRAGMA table_info(pulls)")}
+        for field in ("gap_before", "order_unknown"):
+            if field not in columns:
+                con.execute(f"ALTER TABLE pulls ADD COLUMN {field} INTEGER NOT NULL DEFAULT 0")
+        con.execute(f"PRAGMA user_version={VERSION}")
+        validate(con)
+        con.commit()
+
     def _init_schema(self):
         with self._lock, self._connect() as con:
-            con.executescript(SCHEMA)
-            columns = {row["name"] for row in con.execute("PRAGMA table_info(pulls)")}
-            if "gap_before" not in columns:
-                con.execute("ALTER TABLE pulls ADD COLUMN gap_before INTEGER NOT NULL DEFAULT 0")
-            if "order_unknown" not in columns:
-                con.execute("ALTER TABLE pulls ADD COLUMN order_unknown INTEGER NOT NULL DEFAULT 0")
-            con.commit()
+            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+                if validate(con) == VERSION:
+                    return
+                self.backups.save(con, "upgrade")
+            self._migrate(con)
+
+    def daily_backup(self):
+        try:
+            self.backup("daily")
+            self.backup_warning = None
+        except (OSError, sqlite3.Error, BackupError):
+            self.backup_warning = "自动备份未完成，请检查磁盘空间和文件权限。"
+
+    def backup(self, kind="manual"):
+        with self._lock, self._connect() as con:
+            return self.backups.save(con, kind)
+
+    def restore(self, name, *, preview=True):
+        with self._lock, closing(sqlite3.connect(":memory:")) as stage:
+            if self.backups.read(name, stage) < VERSION:
+                self._migrate(stage)
+            counts = dict(accounts=stage.execute("SELECT count(*) FROM accounts").fetchone()[0],
+                          pulls=stage.execute("SELECT count(*) FROM pulls").fetchone()[0])
+            if not preview:
+                with self._connect() as live:
+                    self.backups.save(live, "restore")
+                    # SQLite's backup API writes the entire destination in one transaction.
+                    stage.backup(live)
+            return counts
 
     # --------------------------------------------------------------- accounts
     def list_accounts(self) -> list[dict]:
@@ -283,6 +320,7 @@ class Store:
 
     def delete_account(self, account_id: int):
         with self._lock, self._connect() as con:
+            self.backups.save(con, "delete")
             con.execute("DELETE FROM pulls WHERE account_id = ?", (account_id,))
             con.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
             con.commit()
@@ -495,7 +533,10 @@ class Store:
                 parsed.append(rec)
             except InputError as exc:
                 raise InputError(f"第 {index} 条记录错误：{exc}") from None
-        return self._merge(account_id, parsed, "import", preview)
+        with self._lock:
+            if parsed and not preview:
+                self.backup("import")
+            return self._merge(account_id, parsed, "import", preview)
 
     # --------------------------------------------------------------- export
     def export_payload(self, account_id: int) -> dict:

@@ -211,3 +211,8 @@ body.busy .top-actions .btn.primary { opacity: .6; pointer-events: none; }
   .manual-form { grid-template-columns: 1fr; }
   .manual-form .wide, .manual-form button { grid-column: span 1; }
 }
+
+.backup-panel { margin-bottom: 12px; }
+.backup-panel label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#backup-list { max-width: 100%; }
+#backup-result { color: var(--gold-2); }

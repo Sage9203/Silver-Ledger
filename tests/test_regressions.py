@@ -351,6 +351,7 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(post("/api/accounts/delete", {"accountId": 1.5}), 400)
         with self.app.sync_lock:
             self.assertEqual(post("/api/accounts/delete", {"accountId": self.a}), 409)
+            self.assertEqual(post("/api/backups/restore", {"confirm": True}), 409)
         self.assertIsNotNone(self.app.store.get_account(self.a))
         payload = {"account": {"role_id": "other"}, "records": ten()}
         self.assertEqual(post("/api/import", {"accountId": self.a, "text": json.dumps(payload)}), 400)

@@ -12,6 +12,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__, he_sdk
+from .backups import BackupError
 from .he_sdk import POOL_DEFS, POOL_ORDER, SessionError
 from .stats import CRYSTALS_PER_PULL, compute_all
 from .store import InputError, Store, import_payload, parse_csv
@@ -73,6 +74,8 @@ class App:
             "records": records,
             "writeToken": self.write_token,
             "poolSync": times,
+            "backups": self.store.backups.history(),
+            "backupWarning": self.store.backup_warning,
             "poolAttempts": attempts,
             "poolDefs": [
                 {"poolId": pid, **{k: v for k, v in POOL_DEFS[pid].items()}}
@@ -134,6 +137,7 @@ class App:
             out["error"] = "本次未能更新记录，请查看同步详情"
         elif len(pools_summary) < len(POOL_ORDER):
             out["warning"] = "部分卡池未更新"
+        self.store.daily_backup()
         return out
 
 
@@ -276,11 +280,29 @@ def make_handler(app: App):
             if not app.sync_lock.acquire(blocking=False):
                 return self._error("正在同步或保存数据，请稍后再试", 409)
             try:
+                if self.headers.get("X-Write-Token") != app.write_token:
+                    return self._error("账簿已恢复，请刷新页面", 403)
                 if path == "/api/exit":
-                    self._json({"ok": True})
-                    self.server.shutdown()
+                    try:
+                        self._json({"ok": True})
+                    finally:
+                        self.server.shutdown()
                 elif path == "/api/sync":
                     self._json(app._sync())
+                elif path == "/api/backups/create":
+                    app.store.backup()
+                    self._json({"ok": True, "backups": app.store.backups.history()})
+                elif path == "/api/backups/open":
+                    folder = app.store.backups.folder
+                    folder.mkdir(parents=True, exist_ok=True)
+                    os.startfile(str(folder))
+                    self._json({"ok": True})
+                elif path == "/api/backups/restore":
+                    preview = data.get("confirm") is not True
+                    summary = app.store.restore(data.get("id"), preview=preview)
+                    if not preview:
+                        app.write_token = secrets.token_urlsafe(32)
+                    self._json({"ok": True, **summary})
                 elif path == "/api/accounts":
                     name = str(data.get("displayName") or "").strip()
                     if not name:
@@ -310,6 +332,7 @@ def make_handler(app: App):
                     if not rec["pulled_at"]:
                         raise InputError("请输入时间（YYYY-MM-DD HH:MM:SS）")
                     new_id = app.store.add_manual(aid, rec)
+                    app.store.daily_backup()
                     self._json({"ok": True, "id": new_id})
                 elif path == "/api/records/delete":
                     pid = positive_id(data.get("id"))
@@ -337,6 +360,8 @@ def make_handler(app: App):
                     if not records:
                         raise InputError("没有解析到任何抽卡记录（请确认 JSON/CSV 格式）")
                     res = app.store.import_records(aid, records, preview=data.get("preview") is True)
+                    if data.get("preview") is not True:
+                        app.store.daily_backup()
                     self._json({"ok": True, **res})
                 elif path == "/api/accounts/rename":
                     aid = positive_id(data.get("accountId"))
@@ -347,8 +372,10 @@ def make_handler(app: App):
                     self._json({"ok": True})
                 else:
                     self._error("not found", 404)
-            except (SessionError, InputError) as exc:
+            except (SessionError, InputError, BackupError) as exc:
                 self._error(str(exc), 400)
+            except (OSError, sqlite3.Error):
+                self._error("操作未完成，请检查备份文件、磁盘空间和读写权限。", 500)
             except (ValueError, KeyError, TypeError, OverflowError):
                 self._error("请求参数无效", 400)
             except Exception:

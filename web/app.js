@@ -119,6 +119,7 @@ function render() {
   $('#empty-state').hidden = hasAccount;
   $('#dashboard').hidden = !hasAccount;
 
+  renderBackups();
   renderManualPools();
   updateUp();
   renderAccountButtons();
@@ -515,7 +516,7 @@ async function deleteAccount() {
   if (loading || busy || !state?.activeAccountId) return;
   const acct = state.accounts.find(a => a.id === state.activeAccountId);
   if (!acct || $('#account-select').value !== String(acct.id)) return;
-  if (!confirm(`确定删除档案「${acct.displayName}」及全部 ${acct.pulls} 抽（${acct.fiveStars} 个五星）？\n此操作不可撤销，建议先导出备份。`)) return;
+  if (!confirm(`确定删除档案「${acct.displayName}」及全部 ${acct.pulls} 抽（${acct.fiveStars} 个五星）？\n删除前将自动备份整本账簿。`)) return;
   const res = await postJson('/api/accounts/delete', { accountId: acct.id });
   if (res.ok) {
     filterPool = ''; filterSearch = '';
@@ -527,7 +528,50 @@ async function deleteAccount() {
 
 // --------------------------------------------------------------------------- events
 
+function renderBackups() {
+  const items = state.backups || [];
+  $('#backup-time').textContent = (items.length ? '最近备份 ' + items[0].time : '尚无备份') +
+    ' · 包含所有档案，日常自动备份保留最近 10 份。' + (state.backupWarning || '');
+  $('#backup-list').innerHTML = items.map(b =>
+    `<option value="${esc(b.id)}">${esc(b.time)} · ${esc(b.kind)}</option>`).join('') || '<option>暂无备份</option>';
+  $('#backup-restore').disabled = $('#backup-list').disabled = !items.length;
+}
+
+async function backupAction(action) {
+  if (busy || loading || !state) return;
+  const id = $('#backup-list').value;
+  const result = $('#backup-result');
+  result.textContent = '';
+  busy = true;
+  lockActions();
+  try {
+    const url = '/api/backups/' + action;
+    let res = await postJson(url, {id});
+    if (!res.ok) throw new Error(res.error);
+    if (action === 'restore') {
+      const item = state.backups.find(b => b.id === id);
+      if (!confirm(`恢复 ${item.time} 的${item.kind}？\n备份含 ${res.accounts} 个档案、${res.pulls} 条记录。\n将替换当前全部档案和记录。恢复前会自动备份当前账簿。`)) return;
+      res = await postJson(url, {id, confirm: true});
+      if (!res.ok) throw new Error(res.error);
+      await loadState(null);
+      result.textContent = '已恢复全部档案和统计。可从历史备份中选择「恢复前」撤回。';
+    } else if (action === 'create') {
+      state.backups = res.backups;
+      renderBackups();
+      result.textContent = '已备份全部档案。';
+    }
+  } catch (err) {
+    result.textContent = err.message;
+  } finally {
+    busy = false;
+    lockActions();
+  }
+}
+
 function bindEvents() {
+  $('#backup-now').addEventListener('click', () => backupAction('create'));
+  $('#backup-open').addEventListener('click', () => backupAction('open'));
+  $('#backup-restore').addEventListener('click', () => backupAction('restore'));
   $('#exit-btn').addEventListener('click', async () => {
     if (busy || loading || !state) return;
     const result = await postJson('/api/exit', {});

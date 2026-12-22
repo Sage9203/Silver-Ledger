@@ -12,3 +12,5 @@ data/*.sqlite
 research/
 .venv/
 data/*.sqlite-*
+data/*.backups/
+data/backups/

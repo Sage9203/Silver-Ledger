@@ -9,6 +9,8 @@ import time
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
+from spe_gacha.backups import BackupError
+
 
 def alert(message):
     ctypes.windll.user32.MessageBoxW(None, message, "白银账簿", 0x10)
@@ -134,6 +136,8 @@ if __name__ == "__main__":
         main()
     except ImportError:
         alert("缺少运行组件，请检查白银账簿的 Python 环境和依赖。")
+    except BackupError as exc:
+        alert(str(exc))
     except sqlite3.Error:
         alert("无法打开个人数据库。请检查磁盘空间和文件权限，保留原文件后再试。")
     except OSError:
