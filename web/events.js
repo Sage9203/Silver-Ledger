@@ -4,21 +4,8 @@ let draft = [], undo = [], selected = new Set(), revision = 0;
 const mode = () => $('#event-mode').value;
 const message = text => { $('#event-message').textContent = text; };
 const dirty = () => JSON.stringify(draft) !== JSON.stringify(state.event.rows);
-const pct = p => p > 0 && p < .000001 ? '<0.0001%' :
-  p < 1 && p > .999999 ? '>99.9999%' : (p * 100).toFixed(4).replace(/\.?0+$/, '') + '%';
 const options = name => state.event.prizes.map(n =>
   `<option ${n === name ? 'selected' : ''}>${esc(n)}</option>`).join('');
-
-function switchPage(event) {
-  if (!state || busy || loading || event === !$('#event-page').hidden) return;
-  if (!event && !allowLeaveEvent()) return;
-  $('#event-page').hidden = !event;
-  $('#normal-page').hidden = $('#sync-btn').hidden = $('.footer').hidden = event;
-  $('#normal-tab').setAttribute('aria-pressed', String(!event));
-  $('#event-tab').setAttribute('aria-pressed', String(event));
-  if (event) drawEvent();
-  else renderEventPage();
-}
 
 function allowLeaveEvent() {
   return $('#event-page').hidden || !dirty() || confirm('有未保存的活动记录，确定放弃这些修改？');
@@ -47,15 +34,15 @@ function drawEvent() {
   const trial = mode() !== 'history';
   const e = state.event;
   $('#event-status').textContent = (Date.now() < Date.parse(e.end) ? '进行中' : '已结束') +
-    (trial ? ' · 试算' : dirty() ? ' · 待确认' : ' · 本地记录');
+    (trial ? ' · 试算' : dirty() ? ' · 待确认' : '');
   $('#event-drop').disabled = trial;
   $('#event-hint').textContent = trial ? '点选较少的一组，试算不影响档案。' :
-    '从第一抽开始按顺序点选奖品，时间可留空。多张截图请按先后顺序导入。';
+    '按获得顺序点选奖品，时间可留空。多张截图请依次导入。';
   $('#draw-title').textContent = trial ? '快速试算' : dirty() ? '核对抽取记录' : '抽取记录';
   $('#event-actions').hidden = trial;
   $('#undo-event').disabled = !undo.length;
   $('#save-event').disabled = !dirty() || draft.some(r => !r.name);
-  $('#event-rows').innerHTML = trial ? '<p>只根据奖品集合计算，不生成抽取顺序或时间。</p>' :
+  $('#event-rows').innerHTML = trial ? '<p>试算不会写入抽取记录。</p>' :
     draft.map((r, i) => `<div class="event-row" data-i="${i}">
       <span>${i+1}</span>
       <select aria-label="第${i+1}抽奖品">${r.name ? '' : '<option value="">请核对奖品</option>'}${options(r.name)}</select>
@@ -98,25 +85,27 @@ async function analyzeEvent() {
   }
   renderPrizes(owned, r.next);
   const n = owned.length;
-  $('#event-totals').innerHTML = [['当前进度', n + ' / ' + e.costs.length], ['已用钥匙', r.spent],
-    ['下一抽', e.costs[n] ?? '已清空'], ['清池还需', r.clear]].map(([label,v]) =>
+  $('#event-totals').innerHTML = [['已抽', n + ' / ' + e.costs.length], ['已用流光之钥', r.spent + ' 枚'],
+    ['下一抽', e.costs[n] == null ? '已抽完' : e.costs[n] ? e.costs[n] + ' 枚' : '免费'], ['抽完还需', r.clear + ' 枚']].map(([label,v]) =>
       `<div>${label}<strong>${v}</strong></div>`).join('');
   let html = owned.includes(target) ? `<p>${esc(target)} 已获得，无需继续抽取该目标。</p>` :
-    `<p>预计还需 <b>${r.expectedDraws.toFixed(2)}</b> 抽，平均消耗 <b>${r.expectedKeys.toFixed(2)}</b> 枚钥匙，最多 ${r.clear} 枚。</p>
-     <small class="muted">从当前奖池出发，未来各抽内获得目标的累计概率</small>
+    `<div class="expect">
+       <div>期望剩余抽数<strong>${fmt(+r.expectedDraws.toFixed(2))} 抽</strong></div>
+       <div>期望剩余消耗<strong>${fmt(+r.expectedKeys.toFixed(2))} 枚</strong></div>
+       <div>最多消耗<strong>${r.clear} 枚</strong></div>
+     </div>
+     <h4>累计获取概率 <small>从下一抽算起</small></h4>
      ${r.cumulative.map((p,i) => `<div class="chance"><span>${i+1} 抽内</span><div class="bar"><div style="width:${100*p}%"></div></div><span>${pct(p)}</span></div>`).join('')}`;
   if (!trial) for (const name of e.limited) {
     const i = owned.indexOf(name);
     if (i < 0) continue;
     const cost = e.costs.slice(0,i+1).reduce((a,b) => a+b,0);
-    html += `<p class="won"><b>${esc(name)}</b> · 第 ${i+1} 抽获得，累计 ${cost} 枚钥匙<br>
-      从首抽起，${i+1} 抽内获得的理论概率为 ${pct(r.initial[name][i])}。</p>`;
+    html += `<p class="won"><b>${esc(name)}</b>　第 ${i+1} 抽获得，累计 ${cost} 枚钥匙<br>
+      前 ${i+1} 抽理论累计获取概率 ${pct(r.initial[name][i])}。</p>`;
   }
   $('#forecast').innerHTML = html;
 }
 
-$('#normal-tab').onclick = () => switchPage(false);
-$('#event-tab').onclick = () => switchPage(true);
 $('#target-prize').onchange = analyzeEvent;
 $('#event-mode').onchange = () => { selected.clear(); message(''); drawEvent(); };
 $('#prizes').onclick = ev => {
@@ -142,7 +131,7 @@ $('#event-rows').oninput = ev => {
     draft = rows;
     $('#undo-event').disabled = false;
     $('#save-event').disabled = !dirty() || rows.some(r => !r.name);
-    message(dirty() ? '时间已修改，请确认保存。' : '');
+    message(dirty() ? '时间已修改，请保存记录。' : '');
   } else updateDraft(rows);
 };
 $('#event-rows').onchange = ev => { delete ev.target.dataset.editing; };

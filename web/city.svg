@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 216" fill="none" stroke="#b39868" stroke-width="1">
+ <defs>
+  <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4L4 0" stroke-width=".55"/></pattern>
+  <pattern id="arc" width="9" height="20" patternUnits="userSpaceOnUse"><path d="M2 18V5Q4 0 7 5V18M4.5 4V18"/></pattern>
+  <g id="roof"><path d="M0 0l4-14h27l6 14zm6-14v-6h4v6m11 0v-8h4v8M0 3h37"/><path d="M2 5h33v30H2z" fill="url(#arc)"/></g>
+ </defs>
+ <circle cx="105" cy="112" r="77" stroke-width=".6"/>
+ <circle cx="105" cy="112" r="81" stroke-dasharray="1 4"/>
+ <path d="M16 108h43m-16-5h27m57-35h58m-44 4h25m15 22h51M30 83h13m69 18h40M93 32h24M105 20v23"/>
+ <path d="M78 119V97h3V60l5-11 5-34 5 34 5 11v37h3v22m-28 0h30l-3 6H79zm5-59h20m-20 4h20m-20 29h20M91 2v15m-6 32h12m-6 0v11m-10 37h20M79 125v45m23-45v45"/>
+ <circle cx="91" cy="77" r="8"/><path d="M88 73l3 4 4-3M78 99h25v18H78zm3 27h20v38H81z" fill="url(#arc)"/>
+ <path d="M37 147v-18h45v18M35 129q20-9 21-44h5q0 28 24 44zm19-35h9m-4-21v12m-15 45v16m7-16v16m7-16v16m7-16v16m7-16v16M125 154v-32l6-6 4-31 5 31 6 6v32M125 124h21m-20 3h19v25h-19z" fill="url(#hatch)"/>
+ <use href="#roof" x="0" y="162"/><use href="#roof" x="39" y="160"/><use href="#roof" x="106" y="172"/><use href="#roof" x="149" y="147"/><use href="#roof" x="190" y="165"/>
+ <path d="M0 190h240M0 195h240M0 202h240m-220-1v-30h2v30m138-4v-23h4v23M20 208h75m6 0h55m10 0h52"/>
+</svg>

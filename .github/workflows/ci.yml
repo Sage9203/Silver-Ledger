@@ -33,5 +33,6 @@ jobs:
       - run: python -m compileall -q app.py desktop.py ledger_window.py spe_gacha tests
       - run: node --check web/app.js
       - run: node --check web/events.js
+      - run: node --check web/shell.js
       - run: python -m unittest discover -s tests
       - run: node tests/test_web.js

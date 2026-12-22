@@ -13,7 +13,7 @@ function get(selector) {
     innerHTML: '', value: '', textContent: '', events: {},
     addEventListener(event, action) { this.events[event] = action; },
     querySelectorAll() { return []; },
-    removeAttribute() {}, setAttribute() {}, reset() {}, scrollIntoView() {},
+    removeAttribute() {}, setAttribute() {}, getAttribute() {}, reset() {}, scrollIntoView() {},
   });
   return elements.get(selector);
 }
@@ -80,13 +80,14 @@ async function test() {
   delete state.poolAttempts;
   delete state.poolSync;
   const five = get('#five-stars').innerHTML.replace(/<[^>]+>/g, '');
-  assert.match(five, /第 56 抽 · 距上次 5★ 44 抽 · UP 保底 56 抽/);
+  assert.match(five, /第 56 抽.*距上次五星 44 抽/);
+  assert.match(get('#five-stars').innerHTML, /距上次五星 44 抽，UP 保底 56 抽/);
   assert.equal(get('#load-more').hidden, false);
   get('#load-more').events.click();
   assert.equal(get('#records-body').innerHTML.match(/<tr>/g).length, 301);
   assert.equal(get('#load-more').hidden, true);
   run("filterSearch = 'none'; focusPool('2001')");
-  assert.match(get('#record-count').textContent, /筛选后 301/);
+  assert.match(get('#record-count').textContent, /共 301 条记录/);
   const select = get('#account-select');
   select.value = '2';
   let fail;
@@ -117,6 +118,21 @@ async function test() {
   await older;
   assert.equal(select.value, '2');
   assert.equal(run('state.activeAccountId'), 2);
+  assert.equal(run('pct(0.0000001)'), '<0.0001%');
+  assert.equal(run('pct(.125)'), '12.5%');
+  const records = ['B','A','C'].map((itemName,i) => ({id:i,itemName,rarity:5,itemType:'角色',
+    poolId:'2001',source:'official',isUp:i!==1,pulledAt:i===2?'2026-01-01':'2026-01-02'}));
+  context.sampleRecords = records;
+  run('state.records = sampleRecords');
+  for (const [id,value] of Object.entries({'stars-filter':'5','type-filter':'角色',
+    'source-filter':'official','up-filter':'UP','sort-time':'asc'})) get('#'+id).value = value;
+  run('renderRecords()');
+  const names = () => Array.from(get('#records-body').innerHTML.matchAll(/data-id="(\d+)"/g), m=>m[1]);
+  assert.deepEqual(names(), ['2','0']);
+  get('#up-filter').value = '';
+  run('renderRecords()');
+  assert.deepEqual(names(), ['2','0','1']);
+  assert.equal(records[0].itemName, 'B');
   run(web('events.js'));
   const merge = run('mergeScreenshot');
   const [a,b,c] = ['甲','乙','丙'].map(name => ({name,time:''}));
@@ -128,6 +144,6 @@ async function test() {
   assert.deepEqual(merge([a,b],[b,c]).merged, [a,b,c]);
   assert.deepEqual(merge([b,c],[a,b]).merged, [a,b,c]);
   assert.equal(merge([{...a,time:'1'}],[{...a,time:'2'}]).conflicts, 1);
-  console.log('OK: timeline, load more, search, failed switch, stale response, delete guard, request header');
+  console.log('OK: timeline, load more, search, failed switch, stale response, delete guard, filters, stable sort, probability, screenshot overlap, request header');
 }
 test().catch(err => { console.error(err); process.exitCode = 1; });

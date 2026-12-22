@@ -1,6 +1,6 @@
 'use strict';
 
-/* 白银之城 · 抽卡统计 — 前端（原生 JS，无外部依赖） */
+/* 白银账簿 — 前端（原生 JS，无外部依赖） */
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -8,7 +8,13 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
 ));
-const fmt = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('zh-CN'));
+const fmt = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('zh-CN', {maximumFractionDigits:4}));
+
+function pct(p) {
+  if (p > 0 && p < .000001) return '<0.0001%';
+  if (p < 1 && p > .999999) return '>99.9999%';
+  return fmt(Number((p * 100).toFixed(p > 0 && (p < .01 || p > .99) ? 4 : 2))) + '%';
+}
 
 let state = null;
 let busy = false;
@@ -46,10 +52,10 @@ async function postJson(url, body) {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Write-Token': state.writeToken }, body: JSON.stringify(body || {}),
     });
   } catch (e) {
-    return { ok: false, error: '无法连接本地服务（窗口是否被关闭了？）' };
+    return { ok: false, error: '账簿连接已断开，请重新打开白银账簿。' };
   }
   let data;
-  try { data = await res.json(); } catch (e) { return { ok: false, error: '本地服务返回了无效响应 (HTTP ' + res.status + ')' }; }
+  try { data = await res.json(); } catch (e) { return { ok: false, error: '无法读取结果，请刷新后重试。' }; }
   return data;
 }
 
@@ -66,6 +72,7 @@ function lockActions() {
   $('#exit-btn').disabled = locked;
   $('#refresh-btn').disabled = loading || busy;
   $('#event-page').inert = locked;
+  $('#settings').inert = locked;
   $('#data-block').inert = locked;
   $('#records-block').inert = locked;
 }
@@ -79,7 +86,7 @@ async function loadState(accountId) {
     const res = await fetch('/api/state' + q);
     if (!res.ok) {
       if (!state && accountId && res.status === 404) return await loadState(null);
-      throw new Error('读取状态失败 (HTTP ' + res.status + ')');
+      throw new Error('无法打开档案，请刷新后重试。');
     }
     const next = await res.json();
     if (seq !== requestNo) return false;
@@ -87,6 +94,9 @@ async function loadState(accountId) {
     if (state?.activeAccountId !== next.activeAccountId) {
       filterPool = ''; filterSearch = ''; recordLimit = 300;
       $('#record-search').value = '';
+      for (const id of filters) $('#' + id).value = '';
+      $('#more-five').setAttribute('aria-expanded', 'false');
+      $('#more-five').textContent = '展开五星历史';
       $('#manual-form').reset();
     }
     state = next;
@@ -106,6 +116,7 @@ async function loadState(accountId) {
 
 function render() {
   if (!state) return;
+  if (typeof applyDisplay === 'function') applyDisplay(state.display);
   const accounts = state.accounts || [];
   const select = $('#account-select');
   select.innerHTML = accounts.length
@@ -131,10 +142,10 @@ function render() {
     renderHero();
     renderPools();
     renderFiveStars();
-    renderPoolFilter();
-    renderRecords();
     renderDataLinks();
   }
+  renderPoolFilter();
+  if (!$('#records-block').hidden) renderRecords();
 }
 
 function renderAccountButtons() {
@@ -164,7 +175,7 @@ function poolStatus(st) {
     if (st.total) return synced ? '同步失败，保留上次同步结果' : '同步失败，保留本地记录';
     return attempt.error === '本次未读取' ? '本次未读取' : '同步失败';
   }
-  if (!attempt && !synced) return st.total ? '本地记录 · 尚未同步' : '尚未同步';
+  if (!attempt && !synced) return st.total ? '仅有本地记录' : '尚未同步';
   if (attempt?.fetched === 0 && st.total) return '本次未返回记录，保留已有历史';
   if (!st.total) return debut ? '暂未返回首演历史' : '暂无记录';
   return '记录已更新';
@@ -182,7 +193,7 @@ function renderSyncDetails() {
   const pending = debut?.error || debut?.fetched === 0;
   const label = missing ? '统计范围不完整，部分常规卡池未更新' :
     pending ? '常规卡池已同步，首演历史未更新' : '同步详情';
-  $('#sync-details').className = missing ? 'notice warn' : 'notice';
+  $('#sync-details').className = missing ? 'notice warn' : '';
   $('#sync-summary').textContent = label + (missing || pending ? ' · 查看同步详情' : '');
   $('#sync-list').innerHTML = pools.map(st => {
     const attempt = attempts[st.poolId];
@@ -194,134 +205,97 @@ function renderSyncDetails() {
 function renderHero() {
   renderSyncDetails();
   const o = state.stats.overall;
-  const c = o.counts || {};
   const total = o.total || 0;
-  const rate5 = total ? (c['5'] || 0) / total * 100 : null;
-  const rate4 = total ? (c['4'] || 0) / total * 100 : null;
-  const acct = (state.accounts || []).find((a) => a.id === state.activeAccountId) || {};
-  const lastSync = acct.lastSyncAt ? ` · 上次全池同步 ${String(acct.lastSyncAt).slice(5, 16)}` : '';
-  const cards = [
-    { label: '总抽数', value: fmt(total), sub: '已保存记录合计' + lastSync, gold: false },
-    { label: '5★ 数量', value: fmt(c['5'] || 0), sub: '出率 ' + (rate5 === null ? '—' : rate5.toFixed(2) + '%'), gold: true },
-    { label: '每个 5★ 折合抽数', value: o.avg5 ? Number(o.avg5).toFixed(1) : '—', sub: '已保存记录，含未出金尾段', gold: false },
-    { label: '限时五星 UP 占比', value: o.limitedUpRate === null || o.limitedUpRate === undefined ? '—' : o.limitedUpRate + '%',
-      sub: `${o.limitedUp || 0} 次 UP · ${o.limitedOff || 0} 次非 UP`, gold: true },
-    { label: '4★ 数量', value: fmt(c['4'] || 0), sub: '占比 ' + (rate4 === null ? '—' : rate4.toFixed(1) + '%'), gold: false },
-    { label: '折算消耗', value: fmt(o.spentCrystals || 0), sub: '水晶 · ' + state.crystalsPerPull + ' / 抽', gold: false },
+  const five = o.counts?.['5'] || 0;
+  const four = o.counts?.['4'] || 0;
+  const last = state.accounts.find(a => a.id === state.activeAccountId)?.lastSyncAt;
+  if (last && $('#sync-summary').textContent === '同步详情') {
+    $('#sync-summary').textContent = '上次全池同步　' + last + '　查看详情';
+  }
+  const metrics = [
+    ['破幕总抽数',fmt(total),'全部卡池'],
+    ['五星',fmt(five),total ? '占比 ' + pct(five/total) : '—'],
+    ['平均五星抽数',fmt(o.avg5),'含未出五星的抽数'],
+    ['限时五星 UP 占比',o.limitedUpRate == null ? '—' : fmt(o.limitedUpRate) + '%',
+      `UP ${fmt(o.limitedUp || 0)} 次，非 UP ${fmt(o.limitedOff || 0)} 次`],
+    ['四星',fmt(four),total ? '占比 ' + pct(four/total) : '—'],
+    ['折合水晶',fmt(o.spentCrystals || 0),`每抽 ${state.crystalsPerPull}，含免费抽`],
   ];
-  $('#hero').innerHTML = cards.map((x) => `
-    <div class="stat-card">
-      <div class="label">${esc(x.label)}</div>
-      <div class="value ${x.gold ? 'gold' : ''}">${esc(x.value)}</div>
-      <div class="sub">${esc(x.sub)}</div>
-    </div>`).join('');
-}
-
-function poolTag(st) {
-  if (st.hasUp) return { text: '限时 UP', cls: 'pill gold' };
-  if (st.poolId === '4001') return { text: '首演', cls: 'pill' };
-  return { text: '固定', cls: 'pill' };
+  $('#hero').innerHTML = metrics.map(([label,value,note]) =>
+    `<div><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join('');
 }
 
 function renderPools() {
   const grid = $('#pool-grid');
-  const pools = state.stats.pools || [];
-  grid.innerHTML = pools.map((st) => {
-    const tag = poolTag(st);
+  grid.innerHTML = state.stats.pools.map(st => {
     const status = poolStatus(st);
-    if (st.total === 0 && status !== '暂无记录') {
-      return `<article class="pool-card" data-pool="${esc(st.poolId)}">
-        <div class="pool-top"><div class="pool-name">${esc(st.poolName)}</div>
-          <span class="${tag.cls}">${esc(tag.text)}</span></div>
-        <div class="pool-headline">${esc(status)}</div>
-        ${st.poolId === '4001' ? '<div class="muted">新手池结束后可能不再显示，已有历史会保留。</div>' : ''}
-      </article>`;
-    }
-    const hard = st.hardPity || 0;
-    const progress = st.pityStatus === 'empty' ? '暂无记录' :
-      st.currentPity == null ? '暂无法确定' :
-      (st.pityStatus === 'lower_bound' ? '至少 ' : '') + fmt(st.currentPity) + ' / ' + hard + ' 抽';
-    const remaining = {
-      empty: '暂无可用进度',
-      continuity_unknown: '前后记录未衔接，无法确认保底进度',
-      order_unknown: '同秒记录顺序有变，已保留原顺序',
-      invalid: '已达到硬保底但未重置，请核对记录',
-      debut_limit: '已记录至少 50 抽，后续开放情况以游戏为准',
-    }[st.pityStatus] || `最多再抽 ${fmt(st.remaining)} 次 · 折合 ${fmt(st.remainingCrystals)} 水晶`;
-    const width = hard ? Math.min(100, Math.round((st.currentPity || 0) / hard * 100)) : 0;
-    const basisLabel = st.basis === 'up' ? '当前 UP 保底' : '当前 5★ 保底';
-    const fiveRecent = (st.fiveStars || []).slice(-3).reverse();
-    const fiveHtml = fiveRecent.length
-      ? fiveRecent.map((f) => `<li title="${f.pity == null ? '抽数待核对' : `${f.first ? '记录起点至此' : '距上次 5★'} ${f.pity} 抽`}${f.upPity != null ? ` · UP 保底计数 ${f.upPity} 抽` : ''}"><span>${esc(f.name)}${st.hasUp && f.isUp ? ' <span class="up">UP</span>' : ''}</span><span class="when">${esc((f.date || '').slice(5, 16))} · 第 ${f.pullNo} 抽</span></li>`).join('')
-      : '<li class="muted">暂无 5★ 记录</li>';
-    const foot = [esc(status)];
-    foot.push(`5★ <b>${st.counts['5']}</b>`);
-    foot.push(`4★ <b>${st.counts['4']}</b>`);
-    if (st.avg5 !== null && st.avg5 !== undefined) foot.push(`折合 <b>${st.avg5}</b> 抽/5★`);
-    if (st.rate) foot.push(`综合 ${(st.rate * 100).toFixed(1)}% · 期望 <b>${st.expectedAvg}</b> 抽`);
-    if (st.hasUp) foot.push(`UP <b>${st.upCount}</b> / <b>${st.upCount + st.offCount}</b>`);
-    if (st.hasUp && st.total && st.sinceAny != null) foot.push((st.counts['5'] ? '距上次五星 ' : '已记录未出金 ') + fmt(st.sinceAny) + ' 抽');
-    if (st.historyError) foot.push('⚠ 历史保底异常，请核对记录');
-    const syncTime = state.poolSync?.[st.poolId];
-    if (syncTime) foot.push('更新 ' + esc(syncTime.slice(5, 16)));
-    const rating = st.rating && !st.historyError ? `<span class="rating ${st.rating === '欧' ? 'ou' : st.rating === '非' ? 'fei' : ''}" title="按官方综合期望的粗略评价">${esc(st.rating)}${st.counts['5'] < 5 ? ' · 小样本' : ''}</span>` : '';
-    return `
-      <article class="pool-card ${st.hasUp ? 'limited' : ''}" data-pool="${esc(st.poolId)}" title="点击查看该卡池全部记录">
-        <div class="pool-top">
-          <div class="pool-name">${esc(st.poolName)} ${rating}</div>
-          <span class="${tag.cls}">${esc(tag.text)}</span>
-        </div>
-        <div class="pool-headline"><span class="big">${fmt(st.total)}</span><span class="unit">抽 · ${st.kind === 'motive' ? '动机' : '角色'}</span></div>
-        <div>
-          <div class="pool-progress-label"><span>${basisLabel}</span><span><strong>${progress}</strong></span></div>
-          <div class="bar"><i style="width:${width}%"></i></div>
-          <div class="pool-remaining">${remaining}</div>
-        </div>
-        <ul class="pool-five-list">${fiveHtml}</ul>
-        <div class="pool-foot">${foot.map((x) => `<span>${x}</span>`).join('')}</div>
-      </article>`;
+    const latest = st.fiveStars?.at(-1);
+    const complete = st.poolId === '4001' && st.pityStatus === 'debut_limit' &&
+      st.total === st.hardPity && !st.historyError && !st.coverage?.hasUnverifiedBoundary;
+    const warning = {
+      continuity_unknown:'记录未衔接', order_unknown:'同秒顺序待核对',
+      invalid:'保底未重置，请核对记录', debut_limit:'已达首演上限，请核对记录',
+    }[st.pityStatus];
+    const ratio = Math.min(100, 100 * st.currentPity / st.hardPity);
+    let progress = '';
+    if (st.total === 0) progress = `<span class="muted">${esc(status)}</span>`;
+    else if (complete) progress = '<span class="complete">已完成</span><small>已记录全部 50 抽</small>';
+    else if (warning || st.currentPity == null) progress = `<span class="warning">暂无法确定</span><small>${warning || '请核对记录'}</small>`;
+    else progress = `<div class="progress-label"><span>${st.basis === 'up' ? 'UP' : '五星'}保底</span>
+      <strong>${st.pityStatus === 'lower_bound' ? '至少 ' : ''}${fmt(st.currentPity)} / ${st.hardPity}</strong></div>
+      <div class="bar"><i style="width:${ratio}%"></i></div>
+      <small>最多再抽 ${fmt(st.remaining)} 次</small>`;
+    const notices = [];
+    if (st.total && status !== '记录已更新' && state.poolAttempts?.[st.poolId]) notices.push(status);
+    if (st.historyError) notices.push('历史保底异常，请核对');
+    if (st.coverage?.hasUnverifiedBoundary && st.pityStatus !== 'continuity_unknown') notices.push('部分历史未衔接');
+    const details = [`五星 ${st.counts['5']} 次`, `四星 ${st.counts['4']} 次`];
+    if (!state.poolSync?.[st.poolId] && !state.poolAttempts?.[st.poolId]) details.push('仅有本地记录');
+    if (st.avg5 != null) details.push('平均五星抽数 ' + fmt(st.avg5));
+    if (st.rate) details.push(`综合概率 ${pct(st.rate)}，期望 ${fmt(st.expectedAvg)} 抽`);
+    if (st.hasUp) details.push(`UP ${st.upCount} 次，非 UP ${st.offCount} 次`);
+    if (st.remainingCrystals != null) details.push(`保底还需至多 ${fmt(st.remainingCrystals)} 水晶`);
+    if (state.poolSync?.[st.poolId]) details.push('更新于 ' + state.poolSync[st.poolId]);
+    return `<button class="pool-row" data-pool="${esc(st.poolId)}" title="查看该卡池记录">
+      <span><b>${esc(st.poolName)}</b><small>${st.total ? fmt(st.total) + ' 抽' : st.kind === 'motive' ? '动机' : '角色'}</small></span>
+      <span>${progress}</span>
+      <span class="latest">${latest ? `<small>最近五星</small>${esc(latest.name)}${latest.isUp ? ' <em>UP</em>' : ''}` : ''}</span>
+      <span class="arrow">›</span>
+      ${notices.length ? `<span class="warning">${esc(notices.join('，'))}</span>` : ''}
+      ${st.total ? `<small class="more">${esc(details.join('　'))}</small>` : ''}
+    </button>`;
   }).join('');
-
-  $$('.pool-card', grid).forEach((card) => {
-    card.addEventListener('click', () => focusPool(card.dataset.pool || ''));
-  });
+  $$('[data-pool]', grid).forEach(b => b.onclick = () => focusPool(b.dataset.pool));
 }
 
 function renderFiveStars() {
   const el = $('#five-stars');
-  const five = state.stats.fiveStars || [];
-  if (!five.length) {
-    el.innerHTML = '<div class="panel muted">还没有 5★ 记录。同步官方记录后这里会列出每个 5★ 及出货抽数。</div>';
-    return;
-  }
-  el.innerHTML = five.map((f) => `
-    <div class="five-card" data-pool="${esc(f.poolId)}" title="点击筛选该卡池的全部记录">
-      <div class="medal">5★</div>
-      <div class="info">
-        <div class="name-line">
-          <span class="name">${esc(f.name)}</span>
-          ${(((state.stats.pools || []).find((p) => p.poolId === f.poolId) || {}).hasUp)
-            ? (f.isUp ? '<span class="badge up">UP</span>' : '<span class="badge off">非 UP（歪）</span>')
-            : ''}
-          <span class="badge type">${esc(f.itemType || '')}</span>
-        </div>
-        <div class="meta">${esc(f.poolName)} · ${esc(f.date)}</div>
-        <div class="meta">第 <b>${f.pullNo}</b> 抽 · ${f.pity == null ? '抽数待核对' : `${f.first ? '记录起点至此' : '距上次 5★'} ${f.pity} 抽`}${f.upPity != null ? ` · UP 保底 ${f.upPity} 抽${f.isUp ? '' : '（未重置）'}` : ''}</div>
-      </div>
-    </div>`).join('');
-  $$('.five-card', el).forEach((card) => card.addEventListener('click', () => focusPool(card.dataset.pool || '')));
+  const all = state.stats.fiveStars;
+  const five = $('#more-five').getAttribute('aria-expanded') === 'true' ? all : all.slice(0,5);
+  $('#more-five').hidden = state.stats.fiveStars.length <= 5;
+  el.innerHTML = five.map(f => {
+    const limited = state.stats.pools.find(p => p.poolId === f.poolId)?.hasUp;
+    const interval = f.pity == null ? '抽数待核对' : `${f.first ? '从记录起点算起' : '距上次五星'} ${f.pity} 抽`;
+    const count = f.upPity == null ? '' : `，UP 保底 ${f.upPity} 抽${f.isUp ? '' : '（未重置）'}`;
+    return `<button class="five-row" data-pool="${esc(f.poolId)}">
+      <span class="gem">✦</span>
+      <span><b>${esc(f.name)}</b> ${limited ? (f.isUp ? '<em>UP</em>' : '<small>非 UP</small>') : ''}
+      <small>${esc(f.poolName)}　${esc(f.date)}</small></span>
+      <span class="interval" title="${interval}${count}">第 ${fmt(f.pullNo)} 抽<small>${interval}</small></span>
+    </button>`;
+  }).join('') || '<p class="muted">还没有五星记录</p>';
+  $$('[data-pool]', el).forEach(b => b.onclick = () => focusPool(b.dataset.pool));
 }
 
-function focusPool(poolId) {
-  filterSearch = '';
-  $('#record-search').value = '';
-  filterPool = poolId;
+const filters = ['stars-filter','type-filter','up-filter','source-filter','sort-time'];
+function focusPool(poolId, stars = '') {
+  filterSearch = $('#record-search').value = '';
+  filterPool = $('#record-pool-filter').value = poolId;
+  for (const id of filters) $('#' + id).value = '';
+  $('#stars-filter').value = stars;
   recordLimit = 300;
-  const sel = $('#record-pool-filter');
-  if (sel) sel.value = poolId;
-  renderRecords();
-  const block = $('#records-block');
-  if (block) block.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if ($('#records-block').hidden && typeof navigate === 'function') navigate('records-block');
+  else renderRecords();
 }
 
 function renderPoolFilter() {
@@ -336,16 +310,23 @@ function renderRecords() {
   const body = $('#records-body');
   const all = state.records || [];
   const search = filterSearch.trim().toLowerCase();
+  const [stars,type,up,source,sort] = filters.map(id => $('#' + id).value);
+  const limited = new Set(state.poolDefs.filter(d => d.up).map(d => d.poolId));
   const list = all.filter((r) => {
+    if (stars && Number(stars) !== r.rarity || type && type !== r.itemType || source && source !== r.source) return false;
+    if (up && (!limited.has(r.poolId) || r.rarity < 4 || (up === 'UP') !== Boolean(r.isUp))) return false;
     if (filterPool && r.poolId !== filterPool) return false;
     if (search && !(r.itemName || '').toLowerCase().includes(search)
       && !(r.poolName || '').toLowerCase().includes(search)
       && !(r.itemType || '').toLowerCase().includes(search)) return false;
     return true;
   });
+  // Stable sort keeps the original order within each second.
+  if (sort === 'asc') list.sort((a,b) => a.pulledAt.localeCompare(b.pulledAt));
   const shown = list.slice(0, recordLimit);
-  $('#record-count').textContent = `共 ${all.length} 条记录 · 筛选后 ${list.length} 条`;
-  const sourceText = { official: '官方同步', import: '导入', manual: '手动' };
+  $('#record-count').textContent = list.length === all.length ? `共 ${fmt(all.length)} 条记录` :
+    `共 ${fmt(all.length)} 条记录，筛选后 ${fmt(list.length)} 条`;
+  const sourceText = { official: '游戏同步', import: '导入', manual: '手动' };
   if (!shown.length) {
     body.innerHTML = '<tr><td colspan="8" class="muted" style="padding:22px 12px;text-align:center;">没有匹配的记录</td></tr>';
   } else {
@@ -356,14 +337,14 @@ function renderRecords() {
         <td class="rarity-${r.rarity}">${esc(r.itemName)}</td>
         <td class="pool-cell">${esc(r.poolName)}</td>
         <td class="rarity-${r.rarity}">${'★'.repeat(r.rarity || 3)}</td>
-        <td>${r.isUp ? '<span class="upmark">UP</span>' : '<span class="muted">—</span>'}</td>
+        <td>${r.isUp ? '<span class="upmark">UP</span>' : (limited.has(r.poolId) && r.rarity >= 4 ? '非 UP' : '—')}</td>
         <td class="muted">${esc(sourceText[r.source] || r.source || '')}</td>
         <td><button class="del-btn" type="button" data-id="${r.id}" title="删除这一条记录">✕</button></td>
       </tr>`).join('');
   }
   $('#load-more').hidden = list.length <= shown.length;
   $('#records-more').textContent = list.length > shown.length
-    ? `当前显示前 ${shown.length} 条，共 ${list.length} 条。可以按卡池或名称筛选。`
+    ? `已显示 ${fmt(shown.length)} / ${fmt(list.length)} 条`
     : '';
 }
 
@@ -396,14 +377,15 @@ function renderManualPools() {
 
 async function doSync() {
   if (busy || loading || !state) return;
+  if (typeof allowLeaveEvent === 'function' && !allowLeaveEvent()) return;
   busy = true;
   lockActions();
   document.body.classList.add('busy');
   const btn = $('#sync-btn');
   const original = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<span class="spin">⟳</span> 正在同步官方记录…';
-  showNotice('正在同步卡池记录，服务繁忙时会自动重试，请稍候…', 'info', 0);
+  btn.innerHTML = '<span class="spin">⟳</span> 同步中…';
+  showNotice('正在同步破幕记录，服务繁忙时会自动重试。', 'info', 0);
   try {
     const res = await postJson('/api/sync', {});
     if (res.accountId) await loadState(res.accountId);
@@ -416,7 +398,7 @@ async function doSync() {
       showNotice(res.error || '同步失败，请稍后再试', 'err');
     }
   } catch (err) {
-    showNotice('✘ 同步失败：' + (err && err.message ? err.message : err), 'err', 0);
+    showNotice('同步失败：' + (err && err.message ? err.message : err), 'err', 0);
   } finally {
     busy = false;
     lockActions();
@@ -432,7 +414,7 @@ async function reload(accountId) {
 
 async function addManual(ev) {
   ev.preventDefault();
-  if (busy || loading || !state?.activeAccountId) { showNotice('请先同步官方记录或新建一个空白档案。', 'warn'); return; }
+  if (busy || loading || !state?.activeAccountId) { showNotice('请先同步记录或在数据管理中新建档案。', 'warn'); return; }
   const body = {
     accountId: state.activeAccountId,
     poolId: $('#manual-pool').value,
@@ -469,7 +451,7 @@ async function deleteRecord(pullId) {
 }
 
 async function onImportFile(file) {
-  if (busy || loading || !state || !state.activeAccountId) { showNotice('请先同步官方记录或新建一个空白档案，再导入。', 'warn', 4000); return; }
+  if (busy || loading || !state || !state.activeAccountId) { showNotice('请先同步记录或在数据管理中新建档案，再导入。', 'warn', 4000); return; }
   if (file.size > 6 * 1024 * 1024) { showNotice('文件太大（最大 6 MB）', 'err'); return; }
   const target = state.accounts.find(a => a.id === state.activeAccountId);
   let text;
@@ -533,7 +515,7 @@ async function deleteAccount() {
 function renderBackups() {
   const items = state.backups || [];
   $('#backup-time').textContent = (items.length ? '最近备份 ' + items[0].time : '尚无备份') +
-    ' · 包含所有档案，日常自动备份保留最近 10 份。' + (state.backupWarning || '');
+    '。包含所有档案的破幕和珍宝活动记录。日常备份保留最近 10 份。' + (state.backupWarning || '');
   $('#backup-list').innerHTML = items.map(b =>
     `<option value="${esc(b.id)}">${esc(b.time)} · ${esc(b.kind)}</option>`).join('') || '<option>暂无备份</option>';
   $('#backup-restore').disabled = $('#backup-list').disabled = !items.length;
@@ -552,7 +534,7 @@ async function backupAction(action) {
     if (!res.ok) throw new Error(res.error);
     if (action === 'restore') {
       const item = state.backups.find(b => b.id === id);
-      if (!confirm(`恢复 ${item.time} 的${item.kind}？\n备份含 ${res.accounts} 个档案、${res.pulls} 条破幕记录、${res.events} 条活动记录。\n将替换当前全部档案和记录。恢复前会自动备份当前账簿。`)) return;
+      if (!confirm(`恢复 ${item.time} 的备份（${item.kind}）？\n备份含 ${res.accounts} 个档案、${res.pulls} 条破幕记录、${res.events} 条活动记录。\n将替换当前全部档案和记录。恢复前会自动备份当前账簿。`)) return;
       res = await postJson(url, {id, confirm: true});
       if (!res.ok) throw new Error(res.error);
       await loadState(null);
@@ -576,11 +558,12 @@ function bindEvents() {
   $('#backup-restore').addEventListener('click', () => backupAction('restore'));
   $('#exit-btn').addEventListener('click', async () => {
     if (busy || loading || !state) return;
+    if (typeof allowLeaveEvent === 'function' && !allowLeaveEvent()) return;
     const result = await postJson('/api/exit', {});
     if (!result.ok) return showNotice(result.error, 'warn');
     const message = document.createElement('p');
     message.className = 'notice';
-    message.textContent = '白银账簿已退出，可以关闭此页面。';
+    message.textContent = '白银账簿已退出，可以关闭此窗口。';
     document.body.replaceChildren(message);
   });
   $('#sync-btn').addEventListener('click', doSync);
@@ -628,5 +611,5 @@ document.addEventListener('DOMContentLoaded', () => {
   lockActions();
   let saved = null;
   try { saved = localStorage.getItem('spe_active_account'); } catch (e) { /* ignore */ }
-  loadState(saved ? Number(saved) : null).catch((e) => showNotice('无法连接本地服务：' + e.message, 'err', 0));
+  loadState(saved ? Number(saved) : null).catch((e) => showNotice('无法读取账簿，请重新打开白银账簿。', 'err', 0));
 });

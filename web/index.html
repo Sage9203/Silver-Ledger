@@ -3,123 +3,100 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>白银之城 · 抽卡统计</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23161b25'/%3E%3Cpath d='M32 8l6.5 16.5L55 31l-16.5 6.5L32 54l-6.5-16.5L9 31l16.5-6.5z' fill='%23e8c26b'/%3E%3C/svg%3E">
+  <title>白银账簿 · Silver Ledger</title>
+  <link rel="icon" href="/static/ledger.svg">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <div class="bg-glow" aria-hidden="true"></div>
-
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo" aria-hidden="true"><span>✦</span></div>
-      <div>
-        <h1>白银之城 <span class="dot">·</span> 抽卡统计</h1>
-        <p class="sub">本地网页应用 · 记录只保存在这台电脑 · 破幕记录同步 · 珍宝活动录入</p>
-      </div>
-    </div>
-    <div class="top-actions">
-      <div class="acct-picker">
-        <label for="account-select">档案</label>
-        <select id="account-select" title="切换账号/档案"></select>
-      </div>
-      <button id="sync-btn" class="btn primary" type="button">⟳ 从游戏同步官方记录</button>
-      <button id="refresh-btn" class="btn ghost" type="button" title="重新读取本地数据">刷新</button>
-      <button id="exit-btn" class="btn ghost" type="button" title="停止本地服务">退出</button>
-    </div>
-  </header>
-
-  <div id="notice" class="notice" role="status" hidden></div>
-
-  <main>
-    <nav class="pages" aria-label="记录类型">
-      <button id="normal-tab" aria-pressed="true">破幕记录</button>
-      <button id="event-tab" aria-pressed="false">珍宝活动</button>
+  <aside>
+    <div class="brand"><img src="/static/ledger.svg" alt=""><div>白银账簿<small>Silver Ledger</small></div></div>
+    <nav aria-label="主导航">
+      <button id="normal-tab" title="总览" aria-label="总览" data-page="overview" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>总览</span></button>
+      <button id="records-tab" title="破幕记录" aria-label="破幕记录" data-page="records-block" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h14v18H6zM3 7h4m-4 5h4m-4 5h4M10 8h6m-6 5h6"/></svg><span>破幕记录</span></button>
+      <button id="event-tab" title="珍宝活动" aria-label="珍宝活动" data-page="event-page" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4h10l5 6-10 11L2 10zM2 10h20M12 21L8 10l4-6 4 6z"/></svg><span>珍宝活动</span></button>
+      <button id="data-tab" title="数据管理" aria-label="数据管理" data-page="data-block" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h20v4H2zM4 10v11h16V10M9 14h6M5 3h14"/></svg><span>数据管理</span></button>
+      <div class="skyline"></div>
+      <button id="settings-tab" title="设置" aria-label="设置" data-page="settings" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h3m6 0h9M9 3a3 3 0 1 0 .1 0M3 17h9m6 0h3m-6-3a3 3 0 1 0 .1 0"/></svg><span>设置</span></button>
+      <button id="about-tab" title="关于" aria-label="关于" data-page="about" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .1 0M12 11v5m0-9v.5"/></svg><span>关于</span></button>
     </nav>
-    <section id="event-page" hidden>
-      <div class="event-hero panel">
-        <div>
-          <div class="event-flex"><h2 id="event-title"></h2><span id="event-status"></span></div>
-          <div id="event-totals"></div>
+    <button id="collapse" title="折叠或展开导航" aria-label="折叠或展开导航"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16M16 9l-3 3 3 3"/></svg><span>折叠导航</span></button>
+  </aside>
+  <main>
+    <header>
+      <h1 id="page-title">总览</h1>
+      <div class="toolbar">
+        <select id="account-select" aria-label="切换档案"></select>
+        <button class="btn primary" id="sync-btn" title="同步国服破幕记录"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6M4 14a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/></svg>同步记录</button>
+        <button class="icon" id="refresh-btn" title="刷新本地记录" aria-label="刷新本地记录"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 7M20 5v6h-6"/></svg></button>
+        <button class="icon" id="exit-btn" title="退出白银账簿" aria-label="退出白银账簿"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v10M7 5a9 9 0 1 0 10 0"/></svg></button>
+      </div>
+    </header>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <section id="overview">
+      <div id="empty-state" class="panel" hidden>
+        <h2>还没有档案</h2>
+        <p>登录国服游戏后，点击「同步记录」。已有备份或想手动记录？</p>
+        <button class="btn" data-go="data-block">打开数据管理</button>
+      </div>
+      <div id="dashboard" hidden>
+        <div id="hero"></div>
+        <details id="sync-details" hidden><summary id="sync-summary"></summary><div id="sync-list"></div></details>
+        <div class="overview-grid">
+          <section>
+            <div class="heading"><h2>卡池进度</h2><button class="link" id="toggle-detail" aria-expanded="false">展开详情</button></div>
+            <div id="pool-grid"></div>
+          </section>
+          <section>
+            <div class="heading"><h2>最近五星</h2><button class="link" id="all-five">全部五星 →</button></div>
+            <div id="five-stars"></div>
+            <button id="more-five" class="link" aria-expanded="false" hidden>展开五星历史</button>
+          </section>
         </div>
-        <button id="event-drop"><b>＋　粘贴或选择截图</b><br>Ctrl + V · 拖入抽取记录表格或完整截图<br>仅在本机识别，确认后保存</button>
-        <input type="file" id="event-file" accept="image/png,image/jpeg,image/webp" hidden>
-      </div>
-      <div class="event-flex event-heading">
-        <h3>珍宝奖池 <small class="muted">· 下抽概率</small></h3>
-        <select id="event-mode" aria-label="录入或试算">
-          <option value="history">按顺序录入</option>
-          <option value="owned">试算 · 勾选已获得</option>
-          <option value="left">试算 · 勾选剩余</option>
-        </select>
-      </div>
-      <div id="prizes"></div>
-      <div class="event-flex event-heading">
-        <p id="event-hint" class="muted"></p>
-        <span id="event-message" role="status"></span>
-      </div>
-      <div class="event-bottom">
-        <section class="panel">
-          <div class="event-flex"><h3 id="draw-title">抽取记录</h3>
-            <div id="event-actions">
-              <button class="btn ghost" id="undo-event">撤销</button>
-              <button class="btn primary" id="save-event">确认保存</button>
-            </div>
-          </div>
-          <div id="event-rows"></div>
-        </section>
-        <section class="panel">
-          <div class="event-flex"><h3>目标分析</h3><select id="target-prize" aria-label="目标奖品"></select></div>
-          <div id="forecast"></div>
-        </section>
       </div>
     </section>
-    <div id="normal-page">
-    <section id="empty-state" class="panel empty-state" hidden>
-      <div class="empty-star">✦</div>
-      <h2>还没有抽卡记录</h2>
-      <p>点击右上角的 <strong>「⟳ 从游戏同步官方记录」</strong>。</p>
-      <p class="muted">程序会读取本机已登录的 HeSDK 会话，只读调用官方「破幕记录」接口，拉取 5 个卡池最近 6 个月的数据。<br>仅同步时访问官方服务，登录令牌只在内存中使用。</p>
+    <section id="records-block" hidden>
+      <details id="manual" class="panel">
+        <summary>手动补录</summary>
+            <form id="manual-form" class="manual-form" autocomplete="off">
+              <label>卡池
+                <select id="manual-pool" required></select>
+              </label>
+              <label>类型
+                <select id="manual-type">
+                  <option value="角色">角色</option>
+                  <option value="动机">动机</option>
+                </select>
+              </label>
+              <label class="wide">名称
+                <input id="manual-name" type="text" placeholder="角色或动机名称" required maxlength="80">
+              </label>
+              <label>星级
+                <select id="manual-rarity">
+                  <option value="5">五星</option>
+                  <option value="4">四星</option>
+                  <option value="3">三星</option>
+                </select>
+              </label>
+              <label class="check-label"><input id="manual-up" type="checkbox"> 当期 UP</label>
+              <label class="wide">时间
+                <input id="manual-time" type="text" placeholder="YYYY-MM-DD HH:MM:SS" required>
+              </label>
+              <button class="btn primary" type="submit">添加记录</button>
+            </form>
 
-      <p class="muted">也可以在下方「数据管理」中新建一个空白档案并手动录入 / 导入 JSON、CSV。</p>
-    </section>
-
-    <section id="dashboard" hidden>
-      <details id="sync-details" class="notice" hidden>
-        <summary id="sync-summary" style="cursor:pointer"></summary>
-        <div id="sync-list"></div>
+        <p class="muted">请填写北京时间。补录只影响本地统计。</p>
       </details>
-      <section id="hero" class="hero" aria-label="总览"></section>
-
-      <section class="block">
-        <div class="block-head">
-          <h2><span class="num">01</span> 卡池进度</h2>
-          <span class="hint">未见重置时仅显示已记录下限，缺失历史会影响结果。官方记录约 1 小时延迟，保留最近 6 个月</span>
-        </div>
-        <div id="pool-grid" class="pool-grid"></div>
-      </section>
-
-      <section class="block">
-        <div class="block-head">
-          <h2><span class="num">02</span> 5★ 记录</h2>
-          <span class="hint">按时间倒序 · 「第 N 抽」= 该卡池累计第 N 抽 · 间隔 = 距上一次 5★ · 点击卡片查看对应卡池</span>
-        </div>
-        <div id="five-stars" class="five-stars"></div>
-      </section>
-
-      <section class="block" id="records-block">
-        <div class="block-head">
-          <h2><span class="num">03</span> 全部抽卡记录</h2>
-          <span class="hint" id="record-count"></span>
-        </div>
-        <div class="record-tools">
-          <label>筛选卡池
-            <select id="record-pool-filter"><option value="">全部卡池</option></select>
-          </label>
-          <label>搜索名称
-            <input id="record-search" type="search" placeholder="例如：灰姑娘 / 动机名称">
-          </label>
-        </div>
+      <div class="record-tools">
+        <input id="record-search" type="search" placeholder="搜索名称" aria-label="搜索名称">
+        <select id="record-pool-filter" aria-label="卡池"></select>
+        <select id="stars-filter" aria-label="全部星级"><option value="">全部星级</option><option value="5">五星</option><option value="4">四星</option><option value="3">三星</option></select>
+        <select id="type-filter" aria-label="全部类型"><option value="">全部类型</option><option value="角色">角色</option><option value="动机">动机</option></select>
+        <select id="up-filter" aria-label="UP 状态"><option value="">UP 状态</option><option value="UP">UP</option><option value="非UP">非 UP</option></select>
+        <select id="source-filter" aria-label="全部来源"><option value="">全部来源</option><option value="official">游戏同步</option><option value="manual">手动</option><option value="import">导入</option></select>
+        <select id="sort-time" aria-label="最新在前"><option value="">最新在前</option><option value="asc">最早在前</option></select>
+        <button id="clear-filter" class="link">清除筛选</button>
+      </div>
+      <p class="muted" id="record-count"></p>
         <div class="table-wrap">
           <table class="records-table">
             <thead>
@@ -139,16 +116,50 @@
         </div>
         <button class="btn" id="load-more" type="button" hidden>加载更多</button>
         <p id="records-more" class="muted small"></p>
-      </section>
+
+    </section>
+    <section id="event-page" hidden>
+      <div class="event-hero panel">
+        <div>
+          <div class="event-flex"><h2 id="event-title"></h2><span id="event-status"></span></div>
+          <div id="event-totals"></div>
+        </div>
+        <button id="event-drop"><b>导入截图</b><br>粘贴 Ctrl + V 或拖入抽取记录截图<br>本机识别，确认后入账</button>
+        <input type="file" id="event-file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+      <div class="event-flex event-heading">
+        <h3>珍宝奖池 <small class="muted">下一抽概率</small></h3>
+        <select id="event-mode" aria-label="录入或试算">
+          <option value="history">按顺序录入</option>
+          <option value="owned">试算 · 勾选已获得</option>
+          <option value="left">试算 · 勾选剩余</option>
+        </select>
+      </div>
+      <div id="prizes"></div>
+      <div class="event-flex event-heading">
+        <p id="event-hint" class="muted"></p>
+        <span id="event-message" role="status"></span>
+      </div>
+      <div class="event-bottom">
+        <section class="panel">
+          <div class="event-flex"><h3 id="draw-title">抽取记录</h3>
+            <div id="event-actions">
+              <button class="btn ghost" id="undo-event">撤销</button>
+              <button class="btn primary" id="save-event">保存记录</button>
+            </div>
+          </div>
+          <div id="event-rows"></div>
+        </section>
+        <section class="panel">
+          <div class="event-flex"><h3>目标分析</h3><select id="target-prize" aria-label="目标奖品"></select></div>
+          <div id="forecast"></div>
+        </section>
+      </div>
     </section>
 
-    <section class="block" id="data-block">
-        <div class="block-head">
-          <h2><span class="num">04</span> 数据管理</h2>
-          <span class="hint">本地 SQLite · 导出备份 / 导入迁移 / 手动补录</span>
-        </div>
+    <section id="data-block" hidden>
         <section class="panel backup-panel">
-          <h3>整本备份与恢复</h3>
+          <h3>备份与恢复</h3>
           <p class="muted small" id="backup-time"></p>
           <div class="btn-row">
             <button type="button" class="btn" id="backup-now">立即备份</button>
@@ -160,53 +171,22 @@
         </section>
         <div class="data-grid">
           <div class="panel">
-            <h3>导出 / 导入</h3>
-            <p class="muted small">官方只保留最近 6 个月，建议定期导出备份；换电脑也能导入。</p>
+            <h3>破幕记录交换</h3>
+            <p class="muted small">JSON 和 CSV 只包含当前档案的破幕记录，不含珍宝活动。换电脑请使用整本备份。</p>
             <div class="btn-row">
               <a id="export-json" class="btn" href="#" download>导出 JSON</a>
               <a id="export-csv" class="btn" href="#" download>导出 CSV</a>
-              <label class="btn file-btn">导入 JSON / CSV<input id="import-file" type="file" accept=".json,.csv,application/json,text/csv" hidden></label>
+              <label class="btn file-btn">导入文件<input id="import-file" type="file" accept=".json,.csv,application/json,text/csv" hidden></label>
             </div>
-            <p class="muted small">导入前预览。按卡池、秒、名称、类型和 level（星级及 UP）核对重复次数。JSON 备份含账号信息，请妥善保存。</p>
+            <p class="muted small">导入时自动检查重复记录。JSON 含账号信息，请妥善保管。</p>
           </div>
 
           <div class="panel">
-            <h3>手动补录一条</h3>
-            <form id="manual-form" class="manual-form" autocomplete="off">
-              <label>卡池
-                <select id="manual-pool" required></select>
-              </label>
-              <label>类型
-                <select id="manual-type">
-                  <option value="角色">角色</option>
-                  <option value="动机">动机</option>
-                </select>
-              </label>
-              <label class="wide">名称
-                <input id="manual-name" type="text" placeholder="例如：灰姑娘 / 石中流火之谜" required maxlength="80">
-              </label>
-              <label>星级
-                <select id="manual-rarity">
-                  <option value="5">5★</option>
-                  <option value="4">4★</option>
-                  <option value="3">3★</option>
-                </select>
-              </label>
-              <label class="check-label"><input id="manual-up" type="checkbox"> UP / 当期限定</label>
-              <label class="wide">时间
-                <input id="manual-time" type="text" placeholder="YYYY-MM-DD HH:MM:SS" required>
-              </label>
-              <button class="btn primary" type="submit">添加记录</button>
-            </form>
-            <p class="muted small">时间使用游戏服务器时区（北京时间）；手工补录不会让官方保底计数自动对齐，请按完整历史补录。</p>
-          </div>
-
-          <div class="panel">
-            <h3>档案 / 多账号</h3>
-            <p class="muted small">「从游戏同步」会自动关联本机登录的国服账号（服务器 + UID）。也可以新建空白档案来手动记录小号或国际服数据（结构预留，国际服自动同步暂未开放）。</p>
+            <h3>档案管理</h3>
+            <p class="muted small">同步时自动匹配本机登录的国服账号。手动记录或导入其他账号时，请单独新建档案。</p>
             <div class="btn-row">
-              <input id="new-account-name" type="text" placeholder="新档案名称，例如：小号 / 国际服" maxlength="40">
-              <button id="new-account-btn" class="btn" type="button">新建空白档案</button>
+              <input id="new-account-name" type="text" placeholder="新档案名称" maxlength="40">
+              <button id="new-account-btn" class="btn" type="button">新建档案</button>
             </div>
             <div class="btn-row">
               <button id="rename-account-btn" class="btn ghost" type="button">重命名当前档案</button>
@@ -217,16 +197,36 @@
           </div>
         </div>
       </section>
-    </div>
+
+    <section id="settings" hidden>
+      <div class="panel"><h2>外观</h2><p class="muted">选择主题</p>
+        <div id="themes">
+          <button data-theme="system"><i></i>跟随系统</button>
+          <button data-theme="dark"><i></i>深色</button>
+          <button data-theme="light"><i></i>浅色</button>
+        </div>
+        <label class="setting-row"><input id="compact" type="checkbox"> 使用紧凑导航栏</label>
+      </div>
+    </section>
+    <section id="about" class="panel" hidden>
+      <div class="brand"><img src="/static/ledger.svg" alt=""><div>白银账簿<small>Silver Ledger</small></div></div>
+      <p>《白银之城》非官方抽卡记录工具，与游戏开发商、发行商无关联。</p>
+      <p>开发版 v<span id="version"></span>　<a href="https://github.com/Sage9203/Silver-Ledger" target="_blank" rel="noopener">Sage9203 / Silver-Ledger</a></p>
+      <h3>开源与致谢</h3>
+      <p>基于 <a href="https://github.com/Wrhyija1379/SilverPalaceGachaStats" target="_blank" rel="noopener">Wrhyija1379 / SilverPalaceGachaStats</a> 开发。感谢原作者和所有贡献者。</p>
+      <p>Copyright © 2026 SilverPalaceGachaStats contributors　<a href="https://github.com/Sage9203/Silver-Ledger/blob/main/LICENSE" target="_blank" rel="noopener">MIT 许可证</a></p>
+      <h3>隐私与存储</h3>
+      <p>账簿和备份保存在本机。同步使用本机国服登录状态，只读查询游戏记录。截图由 Windows 本地识别，识别后不留存。请勿公开含账号信息的备份。</p>
+      <details><summary>统计规则与记录范围</summary>
+        <p>游戏记录可能延迟约一小时，通常可查询最近六个月。历史缺失或同秒顺序不明时，保底进度可能只能显示下限或暂时无法确定。</p>
+        <p>限时剧目和限时独白分别按 100 抽和 80 抽计算 UP 保底，非 UP 五星不重置。固定池按 80 抽计算五星保底，首演剧目上限为 50 抽。</p>
+        <p>平均五星抽数为总抽数除以五星数，包含尚未出五星的抽数。每抽按 160 水晶折合，包含免费抽，不代表实际支出。珍宝活动单独统计。</p>
+      </details>
+    </section>
   </main>
-
-  <footer class="footer">
-    <p>非官方爱好者工具，与 Silver Studio / Elementa 无关联。数据来自游戏内「破幕记录」官方接口（只读），归游戏权利人所有，仅供个人统计与学习使用。</p>
-    <p class="muted">保底规则（1.0）：限时剧目 100 抽必得当期限定 5★（歪了不重置）；限时独白 80 抽；固定剧目 / 固定独白 80 抽；首演剧目 50 抽；160 水晶/抽。评级按每个五星折合抽数（含未出金尾段）与综合概率倒数比较，≤80% 为欧、≤120% 为正常，其余为非。</p>
-  </footer>
-
   <div id="toast" class="toast" hidden></div>
   <script src="/static/app.js"></script>
   <script src="/static/events.js"></script>
+  <script src="/static/shell.js"></script>
 </body>
 </html>
