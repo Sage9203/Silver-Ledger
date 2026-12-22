@@ -42,6 +42,17 @@ CREATE TABLE IF NOT EXISTS pulls (
     imported_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS event_draws (
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL,
+    edition TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    prize TEXT NOT NULL,
+    drawn_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(account_id,event_id,edition,position),
+    UNIQUE(account_id,event_id,edition,prize)
+);
+
 CREATE TABLE IF NOT EXISTS pool_attempt (
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     pool_id TEXT NOT NULL,
@@ -177,7 +188,7 @@ class Store:
         self.backups = Backups(self.db_path)
         self.backup_warning = None
         self._init_schema()
-        self.daily_backup()
+        self.auto_backup()
 
     # --------------------------------------------------------------- basic
     @contextmanager
@@ -210,9 +221,9 @@ class Store:
                 self.backups.save(con, "upgrade")
             self._migrate(con)
 
-    def daily_backup(self):
+    def auto_backup(self, kind="daily"):
         try:
-            self.backup("daily")
+            self.backup(kind)
             self.backup_warning = None
         except (OSError, sqlite3.Error, BackupError):
             self.backup_warning = "自动备份未完成，请检查磁盘空间和文件权限。"
@@ -227,6 +238,7 @@ class Store:
                 self._migrate(stage)
             counts = dict(accounts=stage.execute("SELECT count(*) FROM accounts").fetchone()[0],
                           pulls=stage.execute("SELECT count(*) FROM pulls").fetchone()[0])
+            counts["events"] = stage.execute("SELECT count(*) FROM event_draws").fetchone()[0]
             if not preview:
                 with self._connect() as live:
                     self.backups.save(live, "restore")
@@ -235,6 +247,29 @@ class Store:
             return counts
 
     # --------------------------------------------------------------- accounts
+    def event_rows(self, account_id, event, edition):
+        with self._lock, self._connect() as con:
+            return [dict(row) for row in con.execute(
+                "SELECT prize AS name, drawn_at AS time FROM event_draws "
+                "WHERE account_id=? AND event_id=? AND edition=? ORDER BY position",
+                (account_id, event, edition))]
+
+    def save_event(self, account_id, event, edition, rows, previous):
+        with self._lock:
+            current = self.event_rows(account_id, event, edition)
+            if current == rows:
+                return
+            if current != previous:
+                raise InputError("活动记录已变化，请刷新后重新核对。")
+            key = (account_id, event, edition)
+            with self._connect() as con:
+                con.execute("DELETE FROM event_draws WHERE account_id=? AND event_id=? AND edition=?", key)
+                con.executemany("INSERT INTO event_draws(account_id,event_id,edition,position,prize,drawn_at) "
+                                "VALUES(?,?,?,?,?,?)",
+                                [(*key, i, r["name"], r["time"]) for i, r in enumerate(rows, 1)])
+                con.commit()
+            self.auto_backup("event")
+
     def list_accounts(self) -> list[dict]:
         with self._lock, self._connect() as con:
             return self._accounts(con)

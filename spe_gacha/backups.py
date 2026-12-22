@@ -7,14 +7,15 @@ import re
 import sqlite3
 
 
-VERSION = 1
-KINDS = {"daily": "日常自动备份", "manual": "手动备份", "upgrade": "升级前",
+VERSION = 2
+KINDS = {"event": "活动保存后", "daily": "日常自动备份", "manual": "手动备份", "upgrade": "升级前",
          "restore": "恢复前", "delete": "删除档案前", "import": "导入前"}
-NAME = re.compile(r"(\d{8}-\d{12})-(daily|manual|upgrade|restore|delete|import)\.sqlite")
+NAME = re.compile(r"(\d{8}-\d{12})-(event|daily|manual|upgrade|restore|delete|import)\.sqlite")
 COLUMNS = {
     "accounts": "id key server_id role_id display_name created_at last_sync_at",
     "pulls": "id account_id pool_id pool_name item_type item_name level rarity is_up pulled_at seen_order source imported_at",
     "pool_sync": "account_id pool_id synced_at",
+    "event_draws": "account_id event_id edition position prize drawn_at",
     "pool_attempt": "account_id pool_id fetched error",
 }
 
@@ -35,6 +36,8 @@ def validate(db):
             raise BackupError("数据库结构不兼容，无法恢复。")
     for name, fields in COLUMNS.items():
         columns = {row[1] for row in db.execute(f"PRAGMA table_info({name})")}
+        if version < 2 and name == "event_draws" and not columns:
+            continue
         if not version and name == "pool_attempt" and not columns:
             continue
         required = set(fields.split())
@@ -53,6 +56,9 @@ def fingerprint(db):
     for sql in ("SELECT id,key,server_id,role_id,display_name,created_at FROM accounts ORDER BY id",
                 "SELECT * FROM pulls ORDER BY id"):
         for row in db.execute(sql):
+            digest.update(repr(tuple(row)).encode())
+    if db.execute("PRAGMA user_version").fetchone()[0] >= 2:
+        for row in db.execute("SELECT * FROM event_draws ORDER BY account_id,event_id,edition,position"):
             digest.update(repr(tuple(row)).encode())
     return digest.digest()
 
@@ -109,7 +115,7 @@ class Backups:
             temp.replace(path)
         finally:
             temp.unlink(missing_ok=True)
-        if kind in ("daily", "import", "delete"):
+        if kind in ("daily", "import", "delete", "event"):
             for old in previous[9:]:
                 old.unlink(missing_ok=True)
         return path.name

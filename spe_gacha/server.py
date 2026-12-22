@@ -11,7 +11,7 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, he_sdk
+from . import __version__, event_ocr, events, he_sdk
 from .backups import BackupError
 from .he_sdk import POOL_DEFS, POOL_ORDER, SessionError
 from .stats import CRYSTALS_PER_PULL, compute_all
@@ -70,6 +70,7 @@ class App:
             "version": __version__,
             "accounts": accent_accounts,
             "activeAccountId": account_id,
+            "event": events.state(self.store, account_id),
             "stats": stats,
             "records": records,
             "writeToken": self.write_token,
@@ -137,7 +138,7 @@ class App:
             out["error"] = "本次未能更新记录，请查看同步详情"
         elif len(pools_summary) < len(POOL_ORDER):
             out["warning"] = "部分卡池未更新"
-        self.store.daily_backup()
+        self.store.auto_backup()
         return out
 
 
@@ -276,6 +277,12 @@ def make_handler(app: App):
             except InputError as exc:
                 self._error(str(exc), 400)
                 return
+            if path == "/api/event/analyze":
+                try:
+                    self._json({"ok": True, **events.analyze(data.get("owned"), data.get("target"))})
+                except InputError as exc:
+                    self._error(str(exc), 400)
+                return
             # Keep the gate closed on exit so no new write races shutdown.
             if not app.sync_lock.acquire(blocking=False):
                 return self._error("正在同步或保存数据，请稍后再试", 409)
@@ -289,6 +296,15 @@ def make_handler(app: App):
                         self.server.shutdown()
                 elif path == "/api/sync":
                     self._json(app._sync())
+                elif path == "/api/event/ocr":
+                    self._json({"ok": True, "rows": event_ocr.recognize(data.get("image"))})
+                elif path == "/api/event/save":
+                    aid = positive_id(data.get("accountId"))
+                    if not app.store.get_account(aid):
+                        raise InputError("请选择有效档案。")
+                    events.check_rows(data.get("rows"))
+                    app.store.save_event(aid, *events.EVENT, data["rows"], data.get("previous"))
+                    self._json({"ok": True})
                 elif path == "/api/backups/create":
                     app.store.backup()
                     self._json({"ok": True, "backups": app.store.backups.history()})
@@ -332,7 +348,7 @@ def make_handler(app: App):
                     if not rec["pulled_at"]:
                         raise InputError("请输入时间（YYYY-MM-DD HH:MM:SS）")
                     new_id = app.store.add_manual(aid, rec)
-                    app.store.daily_backup()
+                    app.store.auto_backup()
                     self._json({"ok": True, "id": new_id})
                 elif path == "/api/records/delete":
                     pid = positive_id(data.get("id"))
@@ -361,7 +377,7 @@ def make_handler(app: App):
                         raise InputError("没有解析到任何抽卡记录（请确认 JSON/CSV 格式）")
                     res = app.store.import_records(aid, records, preview=data.get("preview") is True)
                     if data.get("preview") is not True:
-                        app.store.daily_backup()
+                        app.store.auto_backup()
                     self._json({"ok": True, **res})
                 elif path == "/api/accounts/rename":
                     aid = positive_id(data.get("accountId"))
