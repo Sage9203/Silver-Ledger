@@ -184,6 +184,12 @@ $('#save-event').onclick = async () => {
 };
 
 function mergeScreenshot(rows, incoming) {
+  // Shared prizes anchor the relative order. A reversed overlap cannot locate new draws.
+  const anchors = incoming.filter(r => r.name).map(r => rows.findIndex(old => old.name === r.name))
+    .filter(i => i >= 0);
+  if (anchors.some((value, i) => i && value < anchors[i-1])) {
+    return {merged: rows, orderConflict: true};
+  }
   const merged = rows.slice();
   let duplicates = 0, conflicts = 0;
   for (const [i, row] of incoming.entries()) {
@@ -221,7 +227,8 @@ async function readScreenshot(file) {
     image.close();
     const result = await postJson('/api/event/ocr', {image:canvas.toDataURL().split(',')[1]});
     if (!result.ok) return message(result.error);
-    const {merged, duplicates, conflicts} = mergeScreenshot(draft, result.rows);
+    const {merged, duplicates, conflicts, orderConflict} = mergeScreenshot(draft, result.rows);
+    if (orderConflict) return message('截图中的奖品顺序与已有记录不符，未合并。请核对后手动补录。');
     const note = `识别 ${result.rows.length} 行，重复 ${duplicates} 行。` +
       (conflicts ? `${conflicts} 行时间冲突，保留原时间。` : '') +
       (merged.some(r => !r.name || !r.time) ? '请核对空缺项。' : '请核对顺序和时间。');

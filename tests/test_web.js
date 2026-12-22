@@ -121,6 +121,10 @@ async function test() {
   const merge = run('mergeScreenshot');
   const [a,b,c] = ['甲','乙','丙'].map(name => ({name,time:''}));
   assert.equal(merge([a,b],[a,b]).duplicates, 2);
+  const conflict = merge([a,b],[b,c,a]);
+  assert.equal(conflict.orderConflict, true);
+  assert.deepEqual(conflict.merged, [a,b]);
+  assert.equal(merge([a,b],[b,b]).duplicates, 2);
   assert.deepEqual(merge([a,b],[b,c]).merged, [a,b,c]);
   assert.deepEqual(merge([b,c],[a,b]).merged, [a,b,c]);
   assert.equal(merge([{...a,time:'1'}],[{...a,time:'2'}]).conflicts, 1);
