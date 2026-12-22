@@ -29,6 +29,18 @@ class MergeTests(unittest.TestCase):
         self.s = Store(os.path.join(tmp.name, "db"))
         self.a = self.s.create_manual_account("A")
 
+    def test_official_conflict_confirms_imported_rows(self):
+        batch = [ten()[3], ten()[0]]
+        self.s.import_records(self.a, batch)
+        before = self.s.get_pulls(self.a)
+        self.s.merge_official(self.a, "2001", batch)
+        with self.assertRaisesRegex(ValueError, "同秒记录不完整"):
+            self.s.merge_official(self.a, "2001", batch[:1])
+        after = self.s.get_pulls(self.a)
+        self.assertEqual([(r["id"], r["seen_order"]) for r in before],
+                         [(r["id"], r["seen_order"]) for r in after])
+        self.assertTrue(all(r["source"] == "official" and r["order_unknown"] for r in after))
+
     def test_reversed_ten_keeps_occurrences_and_flags_order(self):
         batch = [ten()[3]] + [ten()[0]] * 9
         self.s.merge_official(self.a, "2001", batch)

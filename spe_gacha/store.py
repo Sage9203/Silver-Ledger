@@ -339,8 +339,11 @@ class Store:
                         if extras or len(batch) != len(old_rows):
                             raise InputError("同秒顺序有变，无法合并新增记录，已保留原数据")
                         if not preview:
-                            con.execute("UPDATE pulls SET order_unknown=1 WHERE account_id=? AND pool_id=? AND pulled_at=?",
-                                        (account_id, *key))
+                            # A complete official match confirms membership, not the disputed order.
+                            con.execute("UPDATE pulls SET order_unknown=1, "
+                                        "source=CASE WHEN ? THEN 'official' ELSE source END "
+                                        "WHERE account_id=? AND pool_id=? AND pulled_at=?",
+                                        (official, account_id, *key))
                         conflicts += 1
                         skipped += len(batch)
                         continue
