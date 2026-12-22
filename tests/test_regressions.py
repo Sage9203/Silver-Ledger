@@ -347,6 +347,11 @@ class LocalApiTests(unittest.TestCase):
                                    ({}, 200)]:
             self.assertEqual(post("/api/accounts", {"displayName": "test"}, **override), expected)
         self.assertEqual(len(self.app.store.list_accounts()), 2)
+        display = {"theme": "dark", "compact": True}
+        self.assertEqual(post("/api/display", display), 200)
+        self.assertEqual(post("/api/display", dict(display, theme="bad")), 400)
+        with patch.dict(os.environ, SPE_GACHA_DB=self.app.db_path):
+            self.assertEqual(App(self.app.root_dir).state()["display"], display)
         self.assertEqual(post("/api/accounts/delete", {"accountId": True}), 400)
         self.assertEqual(post("/api/accounts/delete", {"accountId": 1.5}), 400)
         with self.app.sync_lock:

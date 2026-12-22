@@ -14,3 +14,5 @@ research/
 data/*.sqlite-*
 data/*.backups/
 data/backups/
+data/*.display.json
+data/*.display.tmp

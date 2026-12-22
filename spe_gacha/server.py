@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+from pathlib import Path
 import secrets
 import sqlite3
 import threading
@@ -26,6 +27,13 @@ def positive_id(value):
     return value
 
 
+def display_settings(data):
+    if (not isinstance(data, dict) or data.get("theme") not in ("dark", "light", "system")
+            or not isinstance(data.get("compact"), bool)):
+        raise InputError("请选择有效的外观设置")
+    return {"theme": data["theme"], "compact": data["compact"]}
+
+
 class App:
     """Application state: one SQLite store + static assets + API operations."""
 
@@ -34,6 +42,13 @@ class App:
         self.web_dir = os.path.join(self.root_dir, "web")
         self.db_path = os.environ.get("SPE_GACHA_DB") or os.path.join(self.root_dir, "data", "gacha.db")
         self.store = Store(self.db_path)
+        # The desktop server uses a different port on each launch.
+        self.display_path = Path(self.db_path).with_suffix(".display.json")
+        self.display = {"theme": "system", "compact": False}
+        try:
+            self.display = display_settings(json.loads(self.display_path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
         self.write_token = secrets.token_urlsafe(32)
         self.sync_lock = threading.Lock()
 
@@ -71,6 +86,7 @@ class App:
             "accounts": accent_accounts,
             "activeAccountId": account_id,
             "event": events.state(self.store, account_id),
+            "display": self.display,
             "stats": stats,
             "records": records,
             "writeToken": self.write_token,
@@ -294,6 +310,13 @@ def make_handler(app: App):
                         self._json({"ok": True})
                     finally:
                         self.server.shutdown()
+                elif path == "/api/display":
+                    settings = display_settings(data)
+                    temp = app.display_path.with_suffix(".tmp")
+                    temp.write_text(json.dumps(settings), encoding="utf-8")
+                    temp.replace(app.display_path)
+                    app.display = settings
+                    self._json({"ok": True})
                 elif path == "/api/sync":
                     self._json(app._sync())
                 elif path == "/api/event/ocr":
