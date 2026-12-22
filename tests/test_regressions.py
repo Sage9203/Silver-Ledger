@@ -316,7 +316,7 @@ class LocalApiTests(unittest.TestCase):
 
     def test_partial_sync_offline(self):
         session = SimpleNamespace(server_id="demo", role_id="private-demo-1234")
-        result = {"pools": {"2001": ten(), "3001": [dict(ten()[0], level=99)]}, "errors": []}
+        result = {"pools": {"2001": ten(), "3001": [dict(ten()[0], level=99)]}, "errors": {}}
         with patch.object(he_sdk, "load_session", return_value=session), \
                 patch.object(he_sdk, "sync_all", return_value=result):
             with self.app.sync_lock:
@@ -324,7 +324,30 @@ class LocalApiTests(unittest.TestCase):
             self.assertTrue(self.app.sync()["warning"])
         state = self.app.state(self.a)
         self.assertEqual(list(state["poolSync"]), ["2001"])
+        self.assertIn("本地合并失败", state["poolAttempts"]["3001"]["error"])
         self.assertIsNone(state["accounts"][0]["lastSyncAt"])
+
+    def test_pool_failures_and_debut_history(self):
+        session = SimpleNamespace(server_id="demo", role_id="private-demo-1234")
+        row = dict(ten()[0], pool_id="4001")
+        first = {pid: [] for pid in he_sdk.POOL_ORDER}
+        first.update({"2001": ten(), "4001": [row]})
+        with patch.object(he_sdk, "load_session", return_value=session), \
+                patch.object(he_sdk.time, "sleep"), \
+                patch.object(he_sdk, "fetch_pool", side_effect=list(first.values())):
+            self.assertTrue(self.app.sync()["ok"])
+        for debut in (he_sdk.SessionError("卡池不可用"), []):
+            replies = [he_sdk.SessionError("请求超时"), [], [dict(row, pool_id="3001")], [], debut]
+            with patch.object(he_sdk, "load_session", return_value=session), \
+                    patch.object(he_sdk.time, "sleep"), patch.object(he_sdk, "fetch_pool", side_effect=replies):
+                self.assertTrue(self.app.sync()["ok"])
+            state = self.app.state(self.a)
+            attempts = state["poolAttempts"]
+            self.assertEqual(attempts["2001"]["error"], "请求超时")
+            self.assertEqual(attempts["1001"]["fetched"], 0)
+            self.assertEqual(attempts["3001"]["fetched"], 1)
+            self.assertEqual(attempts["4001"]["fetched"], None if debut else 0)
+            self.assertEqual([p["total"] for p in state["stats"]["pools"]], [10, 0, 1, 0, 1])
 
     def test_sanitized_network_error_and_cursor_loop(self):
         with patch.object(he_sdk.requests, "get", side_effect=he_sdk.requests.ConnectionError("private-demo")), \

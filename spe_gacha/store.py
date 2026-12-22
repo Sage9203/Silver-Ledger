@@ -41,6 +41,14 @@ CREATE TABLE IF NOT EXISTS pulls (
     imported_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS pool_attempt (
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    pool_id TEXT NOT NULL,
+    fetched INTEGER,
+    error TEXT,
+    PRIMARY KEY(account_id,pool_id)
+);
+
 CREATE TABLE IF NOT EXISTS pool_sync (
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     pool_id TEXT NOT NULL,
@@ -201,7 +209,7 @@ class Store:
             if not accounts:
                 if account_id is not None:
                     raise KeyError("unknown account")
-                return [], None, [], {}
+                return [], None, [], {}, {}
             if account_id is None:
                 account_id = accounts[0]["id"]
             if not any(a["id"] == account_id for a in accounts):
@@ -209,7 +217,15 @@ class Store:
             pulls = [dict(r) for r in con.execute(
                 "SELECT * FROM pulls WHERE account_id=? ORDER BY pulled_at,seen_order DESC,id", (account_id,))]
             times = dict(con.execute("SELECT pool_id,synced_at FROM pool_sync WHERE account_id=?", (account_id,)))
-            return accounts, account_id, pulls, times
+            attempts = {r["pool_id"]: {"fetched": r["fetched"], "error": r["error"]}
+                        for r in con.execute("SELECT * FROM pool_attempt WHERE account_id=?", (account_id,))}
+            return accounts, account_id, pulls, times, attempts
+
+    def save_attempts(self, account_id, attempts):
+        with self._lock, self._connect() as con:
+            con.executemany("INSERT OR REPLACE INTO pool_attempt VALUES (?,?,?,?)",
+                            [(account_id, pid, count, error) for pid, count, error in attempts])
+            con.commit()
 
     @staticmethod
     def _accounts(con):

@@ -152,7 +152,44 @@ function setExportsEnabled(enabled) {
   }
 }
 
+function poolStatus(st) {
+  const attempt = state.poolAttempts?.[st.poolId];
+  const synced = state.poolSync?.[st.poolId];
+  const debut = st.poolId === '4001';
+  if (attempt?.error) {
+    if (debut) return st.total ? '首演历史未更新，保留已有记录' : '首演历史暂未获取';
+    if (st.total) return synced ? '同步失败，保留上次同步结果' : '同步失败，保留本地记录';
+    return attempt.error === '本次未读取' ? '本次未读取' : '同步失败';
+  }
+  if (!attempt && !synced) return st.total ? '本地记录 · 尚未同步' : '尚未同步';
+  if (attempt?.fetched === 0 && st.total) return '本次未返回记录，保留已有历史';
+  if (!st.total) return debut ? '暂未返回首演历史' : '暂无记录';
+  return '记录已更新';
+}
+
+function renderSyncDetails() {
+  const pools = state.stats.pools;
+  const attempts = state.poolAttempts || {};
+  const visible = Object.keys(attempts).length || Object.keys(state.poolSync || {}).length;
+  $('#sync-details').hidden = !visible;
+  if (!visible) return;
+  const missing = pools.some(st => st.poolId !== '4001' &&
+    (attempts[st.poolId]?.error || !state.poolSync?.[st.poolId]));
+  const debut = attempts['4001'];
+  const pending = debut?.error || debut?.fetched === 0;
+  const label = missing ? '统计范围不完整，部分常规卡池未更新' :
+    pending ? '常规卡池已同步，首演历史未更新' : '同步详情';
+  $('#sync-details').className = missing ? 'notice warn' : 'notice';
+  $('#sync-summary').textContent = label + (missing || pending ? ' · 查看同步详情' : '');
+  $('#sync-list').innerHTML = pools.map(st => {
+    const attempt = attempts[st.poolId];
+    const note = attempt?.error || (attempt?.fetched ? `读取 ${attempt.fetched} 条` : '');
+    return `${esc(st.poolName)} · ${esc(poolStatus(st))}${note ? ' · ' + esc(note) : ''}`;
+  }).join('<br>') + (pending ? '<br>首演剧目完成后会从游戏中消失。未取得历史不代表未抽取。' : '');
+}
+
 function renderHero() {
+  renderSyncDetails();
   const o = state.stats.overall;
   const c = o.counts || {};
   const total = o.total || 0;
@@ -161,9 +198,9 @@ function renderHero() {
   const acct = (state.accounts || []).find((a) => a.id === state.activeAccountId) || {};
   const lastSync = acct.lastSyncAt ? ` · 上次全池同步 ${String(acct.lastSyncAt).slice(5, 16)}` : '';
   const cards = [
-    { label: '总抽数', value: fmt(total), sub: '全部卡池合计' + lastSync, gold: false },
+    { label: '总抽数', value: fmt(total), sub: '已保存记录合计' + lastSync, gold: false },
     { label: '5★ 数量', value: fmt(c['5'] || 0), sub: '出率 ' + (rate5 === null ? '—' : rate5.toFixed(2) + '%'), gold: true },
-    { label: '每个 5★ 折合抽数', value: o.avg5 ? Number(o.avg5).toFixed(1) : '—', sub: '全池合计，含未出金尾段', gold: false },
+    { label: '每个 5★ 折合抽数', value: o.avg5 ? Number(o.avg5).toFixed(1) : '—', sub: '已保存记录，含未出金尾段', gold: false },
     { label: '限时五星 UP 占比', value: o.limitedUpRate === null || o.limitedUpRate === undefined ? '—' : o.limitedUpRate + '%',
       sub: `${o.limitedUp || 0} 次 UP · ${o.limitedOff || 0} 次非 UP`, gold: true },
     { label: '4★ 数量', value: fmt(c['4'] || 0), sub: '占比 ' + (rate4 === null ? '—' : rate4.toFixed(1) + '%'), gold: false },
@@ -188,6 +225,15 @@ function renderPools() {
   const pools = state.stats.pools || [];
   grid.innerHTML = pools.map((st) => {
     const tag = poolTag(st);
+    const status = poolStatus(st);
+    if (st.total === 0 && status !== '暂无记录') {
+      return `<article class="pool-card" data-pool="${esc(st.poolId)}">
+        <div class="pool-top"><div class="pool-name">${esc(st.poolName)}</div>
+          <span class="${tag.cls}">${esc(tag.text)}</span></div>
+        <div class="pool-headline">${esc(status)}</div>
+        ${st.poolId === '4001' ? '<div class="muted">新手池结束后可能不再显示，已有历史会保留。</div>' : ''}
+      </article>`;
+    }
     const hard = st.hardPity || 0;
     const progress = st.pityStatus === 'empty' ? '暂无记录' :
       st.currentPity == null ? '暂无法确定' :
@@ -205,7 +251,7 @@ function renderPools() {
     const fiveHtml = fiveRecent.length
       ? fiveRecent.map((f) => `<li title="${f.pity == null ? '抽数待核对' : `${f.first ? '记录起点至此' : '距上次 5★'} ${f.pity} 抽`}${f.upPity != null ? ` · UP 保底计数 ${f.upPity} 抽` : ''}"><span>${esc(f.name)}${st.hasUp && f.isUp ? ' <span class="up">UP</span>' : ''}</span><span class="when">${esc((f.date || '').slice(5, 16))} · 第 ${f.pullNo} 抽</span></li>`).join('')
       : '<li class="muted">暂无 5★ 记录</li>';
-    const foot = [];
+    const foot = [esc(status)];
     foot.push(`5★ <b>${st.counts['5']}</b>`);
     foot.push(`4★ <b>${st.counts['4']}</b>`);
     if (st.avg5 !== null && st.avg5 !== undefined) foot.push(`折合 <b>${st.avg5}</b> 抽/5★`);
@@ -354,15 +400,17 @@ async function doSync() {
   const original = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<span class="spin">⟳</span> 正在同步官方记录…';
-  showNotice('正在读取本地 HeSDK 登录态并拉取 5 个卡池的官方破幕记录（约 20–40 秒，请不要关闭窗口）…', 'info', 0);
+  showNotice('正在同步卡池记录，服务繁忙时会自动重试，请稍候…', 'info', 0);
   try {
     const res = await postJson('/api/sync', {});
+    if (res.accountId) await loadState(res.accountId);
     if (res.ok) {
-      const detail = (res.pools || []).map((p) => `${p.poolName} ${p.fetched} 条，新增 ${p.inserted}，待核对 ${p.conflicts}`).join(' · ');
-      showNotice(`${res.warning ? "⚠ 部分卡池更新" : "✔ 同步完成"}：共获取 ${res.totalFetched} 条记录${detail ? '（' + detail + '）' : ''}` + (res.warning ? '\n⚠ ' + res.warning : ''), res.warning ? 'warn' : 'ok', 0);
-      await loadState(res.accountId);
+      const added = res.pools.reduce((n, p) => n + p.inserted, 0);
+      const conflicts = res.pools.reduce((n, p) => n + p.conflicts, 0);
+      const note = conflicts ? `，待核对 ${conflicts} 处` : '';
+      showNotice(`已读取 ${res.totalFetched} 条，新增 ${added} 条${note}`, conflicts ? 'warn' : 'ok', 5000);
     } else {
-      showNotice('✘ 同步失败：' + (res.error || '未知错误') + '\n\n请确认：① 本机已启动过《白银之城》并登录国服账号；② 游戏近期更新后需重新登录；③ 网络可访问官方服务。', 'err', 0);
+      showNotice(res.error || '同步失败，请稍后再试', 'err');
     }
   } catch (err) {
     showNotice('✘ 同步失败：' + (err && err.message ? err.message : err), 'err', 0);

@@ -6,6 +6,7 @@ import json
 import mimetypes
 import os
 import secrets
+import sqlite3
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,7 +38,7 @@ class App:
 
     # ------------------------------------------------------------- helpers
     def state(self, account_id: int | None = None) -> dict:
-        accounts, account_id, pulls, times = self.store.snapshot(account_id)
+        accounts, account_id, pulls, times, attempts = self.store.snapshot(account_id)
         if accounts:
             stats = compute_all(pulls)
             # newest first: same-time entries keep API order (seen_order asc = newest first)
@@ -72,6 +73,7 @@ class App:
             "records": records,
             "writeToken": self.write_token,
             "poolSync": times,
+            "poolAttempts": attempts,
             "poolDefs": [
                 {"poolId": pid, **{k: v for k, v in POOL_DEFS[pid].items()}}
                 for pid in POOL_ORDER
@@ -101,25 +103,37 @@ class App:
             return {"ok": False, "error": "同步失败，请检查网络或客户端版本"}
 
         pools_summary = []
+        errors = dict(result["errors"])
+        attempts = []
         total = 0
-        for pid, rows in result["pools"].items():
+        for pid in POOL_ORDER:
+            rows = result["pools"].get(pid)
+            if rows is None:
+                attempts.append((pid, None, errors.get(pid, "本次未读取")))
+                continue
             try:
                 merged = self.store.merge_official(account_id, pid, rows, summary=True)
             except InputError as exc:
-                result["errors"].append(POOL_DEFS[pid]["name"] + "：" + str(exc))
+                errors[pid] = f"本地合并失败：{exc}"
+            except sqlite3.Error:
+                errors[pid] = "本地数据库写入失败"
+            if pid in errors:
+                attempts.append((pid, None, errors[pid]))
                 continue
+            attempts.append((pid, len(rows), None))
             total += len(rows)
             pools_summary.append({"poolId": pid, "poolName": POOL_DEFS[pid]["name"], "fetched": len(rows),
                                   "inserted": merged["inserted"], "conflicts": merged["conflicts"]})
-        if len(pools_summary) == len(POOL_ORDER) and not result["errors"]:
+        self.store.save_attempts(account_id, attempts)
+        if len(pools_summary) == len(POOL_ORDER):
             self.store.touch_sync(account_id)
         ok = bool(pools_summary)
         out = {"ok": ok, "accountId": account_id, "totalFetched": total, "pools": pools_summary,
-               "errors": result["errors"]}
+               "errors": [f"{POOL_DEFS[pid]['name']}：{msg}" for pid, msg in errors.items()]}
         if not ok:
-            out["error"] = "；".join(result["errors"]) or "没有拿到任何破幕记录"
-        elif result["errors"] or len(pools_summary) < len(POOL_ORDER):
-            out["warning"] = "；".join(result["errors"]) or "部分卡池未更新"
+            out["error"] = "本次未能更新记录，请查看同步详情"
+        elif len(pools_summary) < len(POOL_ORDER):
+            out["warning"] = "部分卡池未更新"
         return out
 
 

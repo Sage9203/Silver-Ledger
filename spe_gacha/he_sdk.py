@@ -399,6 +399,8 @@ def _sdk_authorize(session: LocalSession) -> str:
         j = r.json()
     except Exception as exc:  # noqa: BLE001
         raise SessionError("HeSDK 返回异常（HTTP %s）" % r.status_code) from exc
+    if not isinstance(j, dict) or "code" not in j:
+        raise SessionError("登录服务响应格式异常")
     if j.get("code") != 0:
         raise SessionError("登录态验证失败，请重新启动游戏登录后再试")
     try:
@@ -406,6 +408,8 @@ def _sdk_authorize(session: LocalSession) -> str:
         data = json.loads(AESGCM(sym).decrypt(raw[:12], raw[12:], None))
     except Exception as exc:  # noqa: BLE001
         raise SessionError("无法解密 HeSDK 登录响应") from exc
+    if not isinstance(data, dict):
+        raise SessionError("登录服务响应格式异常")
     ticket = str(data.get("ticket") or "")
     if not ticket:
         raise SessionError("HeSDK 未返回 ticket，请重新登录游戏后再试。")
@@ -429,10 +433,16 @@ def _get_pool_token(session: LocalSession, ticket: str, pool_id: str) -> str:
         raise SessionError("卡池连接请求超时") from None
     except requests.RequestException:
         raise SessionError("无法连接破幕记录服务（gacha redirect）") from None
+    if not 200 <= r.status_code < 300:
+        raise SessionError(f"卡池连接失败（HTTP {r.status_code}）")
     if r.headers.get("content-type", "").startswith("application/json"):
         try:
             j = r.json()
-            raise SessionError("破幕记录服务返回错误，请重新登录后再试")
+            if not isinstance(j, dict):
+                raise SessionError("卡池连接响应格式异常")
+            if str(j.get("desc") or j.get("message") or "").lower() in ("pool_unavailable", "pool_not_open", "pool_closed"):
+                raise SessionError("卡池不可用")
+            raise SessionError("卡池连接时服务返回错误")
         except ValueError as exc:
             raise SessionError("破幕记录服务返回无法解析的响应") from exc
     m = re.search(r'GACHA_ACCESS_TOKEN\s*=\s*"([^"]*)"', r.text)
@@ -531,15 +541,15 @@ def fetch_pool(session: LocalSession, pool_id: str) -> list[dict]:
 
 
 def sync_all(session: LocalSession) -> dict:
-    """Fetch all 5 pools. Returns {'pools': {pool_id: [rows]}, 'errors': [str]}."""
-    out: dict = {"pools": {}, "errors": []}
+    """Keep per-pool failures separate from successful empty responses."""
+    out: dict = {"pools": {}, "errors": {}}
     for index, pool_id in enumerate(POOL_ORDER):
         if index:
             time.sleep(0.3)
         try:
             out["pools"][pool_id] = fetch_pool(session, pool_id)
         except SessionError as exc:
-            out["errors"].append("%s: %s" % (POOL_DEFS[pool_id]["name"], exc))
+            out["errors"][pool_id] = str(exc)
             # Login expiry would fail every pool — abort early.
             if "登录态" in str(exc) or "ticket" in str(exc).lower() or "invalid_ticket" in str(exc):
                 break

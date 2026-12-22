@@ -57,6 +57,28 @@ async function test() {
     assert.doesNotMatch(card, /最多再抽|null 抽/);
   }
   state.stats.pools[0] = original;
+  const sample = state.stats.pools[0];
+  state.stats.pools[0] = {...sample, total: 0, pityStatus: 'empty'};
+  run('renderPools()');
+  assert.match(get('#pool-grid').innerHTML, /尚未同步/);
+  state.poolAttempts = {'2001': {error: '第 2 页请求超时'}};
+  run('renderHero(); renderPools()');
+  assert.match(get('#sync-summary').textContent, /统计范围不完整/);
+  assert.match(get('#sync-list').innerHTML, /第 2 页请求超时/);
+  assert.match(get('#pool-grid').innerHTML, /同步失败/);
+  assert.doesNotMatch(get('#pool-grid').innerHTML, /class="big">0|暂无记录/);
+  state.poolSync = {'2001': '2026-12-01'};
+  state.stats.pools[0].total = 10;
+  run('renderPools()');
+  assert.match(get('#pool-grid').innerHTML, /保留上次同步结果/);
+  state.stats.pools[0] = {...sample, poolId: '4001', total: 0};
+  state.poolAttempts = {'4001': {fetched: 0}};
+  run('renderHero(); renderPools()');
+  assert.match(get('#sync-summary').textContent, /首演历史未更新/);
+  assert.doesNotMatch(get('#pool-grid').innerHTML, /class="big">0|暂无记录/);
+  state.stats.pools[0] = sample;
+  delete state.poolAttempts;
+  delete state.poolSync;
   const five = get('#five-stars').innerHTML.replace(/<[^>]+>/g, '');
   assert.match(five, /第 56 抽 · 距上次 5★ 44 抽 · UP 保底 56 抽/);
   assert.equal(get('#load-more').hidden, false);
