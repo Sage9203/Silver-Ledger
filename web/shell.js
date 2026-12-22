@@ -35,7 +35,7 @@ $('#more-five').onclick = e => {
 $('#all-five').onclick = () => focusPool('', '5');
 $('#clear-filter').onclick = () => focusPool('');
 for (const el of $$('.record-tools select:not(#record-pool-filter)')) {
-  el.onchange = () => { recordLimit = 300; renderRecords(); };
+  el.onchange = () => { recordPage = 1; renderRecords(); };
 }
 
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');

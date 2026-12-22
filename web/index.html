@@ -96,7 +96,16 @@
         <select id="sort-time" aria-label="最新在前"><option value="">最新在前</option><option value="asc">最早在前</option></select>
         <button id="clear-filter" class="link">清除筛选</button>
       </div>
-      <p class="muted" id="record-count"></p>
+      <div class="record-summary">
+        <p class="muted" id="record-count"></p>
+        <form id="pager" class="pager" hidden>
+          <button class="btn" type="button" id="prev-page">上一页</button>
+          <input id="page-number" type="number" min="1" required aria-label="页码">
+          <span id="page-total"></span>
+          <button class="link" type="submit">跳转</button>
+          <button class="btn" type="button" id="next-page">下一页</button>
+        </form>
+      </div>
         <div class="table-wrap">
           <table class="records-table">
             <thead>
@@ -114,8 +123,11 @@
             <tbody id="records-body"></tbody>
           </table>
         </div>
-        <button class="btn" id="load-more" type="button" hidden>加载更多</button>
-        <p id="records-more" class="muted small"></p>
+      <div class="pager" id="pager-bottom" hidden>
+        <button class="btn" id="prev-bottom">上一页</button>
+        <span id="page-range" class="muted"></span>
+        <button class="btn" id="next-bottom">下一页</button>
+      </div>
 
     </section>
     <section id="event-page" hidden>

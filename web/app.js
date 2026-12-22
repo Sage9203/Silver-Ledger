@@ -22,7 +22,8 @@ let loading = false;
 let requestNo = 0;
 let filterPool = '';
 let filterSearch = '';
-let recordLimit = 300;
+const PAGE_SIZE = 200;
+let recordPage = 1;
 let noticeTimer = null;
 
 // --------------------------------------------------------------------------- utils
@@ -92,7 +93,7 @@ async function loadState(accountId) {
     if (seq !== requestNo) return false;
     if (accountId && next.activeAccountId !== accountId) throw new Error('档案已变更，请刷新页面');
     if (state?.activeAccountId !== next.activeAccountId) {
-      filterPool = ''; filterSearch = ''; recordLimit = 300;
+      filterPool = ''; filterSearch = ''; recordPage = 1;
       $('#record-search').value = '';
       for (const id of filters) $('#' + id).value = '';
       $('#more-five').setAttribute('aria-expanded', 'false');
@@ -293,7 +294,7 @@ function focusPool(poolId, stars = '') {
   filterPool = $('#record-pool-filter').value = poolId;
   for (const id of filters) $('#' + id).value = '';
   $('#stars-filter').value = stars;
-  recordLimit = 300;
+  recordPage = 1;
   if ($('#records-block').hidden && typeof navigate === 'function') navigate('records-block');
   else renderRecords();
 }
@@ -323,7 +324,10 @@ function renderRecords() {
   });
   // Stable sort keeps the original order within each second.
   if (sort === 'asc') list.sort((a,b) => a.pulledAt.localeCompare(b.pulledAt));
-  const shown = list.slice(0, recordLimit);
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  recordPage = Math.min(Math.max(1, recordPage), pages);
+  const start = (recordPage - 1) * PAGE_SIZE;
+  const shown = list.slice(start, start + PAGE_SIZE);
   $('#record-count').textContent = list.length === all.length ? `共 ${fmt(all.length)} 条记录` :
     `共 ${fmt(all.length)} 条记录，筛选后 ${fmt(list.length)} 条`;
   const sourceText = { official: '游戏同步', import: '导入', manual: '手动' };
@@ -342,10 +346,19 @@ function renderRecords() {
         <td><button class="del-btn" type="button" data-id="${r.id}" title="删除这一条记录">✕</button></td>
       </tr>`).join('');
   }
-  $('#load-more').hidden = list.length <= shown.length;
-  $('#records-more').textContent = list.length > shown.length
-    ? `已显示 ${fmt(shown.length)} / ${fmt(list.length)} 条`
-    : '';
+  $('#pager').hidden = $('#pager-bottom').hidden = pages === 1;
+  $('#page-number').max = pages;
+  $('#page-number').value = recordPage;
+  $('#page-total').textContent = '/ ' + pages + ' 页';
+  $('#page-range').textContent = `第 ${fmt(start + 1)}–${fmt(start + shown.length)} 条`;
+  $('#prev-page').disabled = $('#prev-bottom').disabled = recordPage === 1;
+  $('#next-page').disabled = $('#next-bottom').disabled = recordPage === pages;
+}
+
+function turnPage(number) {
+  if (Number.isInteger(number) && number > 0) recordPage = number;
+  renderRecords();
+  $('#records-block').scrollIntoView({block: 'start'});
 }
 
 function renderDataLinks() {
@@ -579,13 +592,22 @@ function bindEvents() {
     }
     if (id) await reload(id);
   });
-  $('#record-pool-filter').addEventListener('change', (ev) => { filterPool = ev.target.value; recordLimit = 300; renderRecords(); });
-  $('#record-search').addEventListener('input', (ev) => { filterSearch = ev.target.value; recordLimit = 300; renderRecords(); });
+  $('#record-pool-filter').addEventListener('change', (ev) => { filterPool = ev.target.value; recordPage = 1; renderRecords(); });
+  $('#record-search').addEventListener('input', (ev) => { filterSearch = ev.target.value; recordPage = 1; renderRecords(); });
   $('#records-body').addEventListener('click', (ev) => {
     const btn = ev.target.closest('.del-btn');
     if (btn) deleteRecord(Number(btn.dataset.id));
   });
-  $('#load-more').addEventListener('click', () => { recordLimit += 300; renderRecords(); });
+  for (const id of ['prev-page', 'prev-bottom']) {
+    $('#' + id).addEventListener('click', () => turnPage(recordPage - 1));
+  }
+  for (const id of ['next-page', 'next-bottom']) {
+    $('#' + id).addEventListener('click', () => turnPage(recordPage + 1));
+  }
+  $('#pager').addEventListener('submit', ev => {
+    ev.preventDefault();
+    turnPage($('#page-number').valueAsNumber);
+  });
   $('#manual-rarity').addEventListener('change', updateUp);
   $('#manual-form').addEventListener('submit', addManual);
   $('#manual-pool').addEventListener('change', updateUp);

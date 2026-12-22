@@ -82,10 +82,18 @@ async function test() {
   const five = get('#five-stars').innerHTML.replace(/<[^>]+>/g, '');
   assert.match(five, /第 56 抽.*距上次五星 44 抽/);
   assert.match(get('#five-stars').innerHTML, /距上次五星 44 抽，UP 保底 56 抽/);
-  assert.equal(get('#load-more').hidden, false);
-  get('#load-more').events.click();
-  assert.equal(get('#records-body').innerHTML.match(/<tr>/g).length, 301);
-  assert.equal(get('#load-more').hidden, true);
+  const rowCount = () => get('#records-body').innerHTML.match(/<tr>/g).length;
+  assert.equal(rowCount(), 200);
+  get('#next-page').events.click();
+  assert.equal(rowCount(), 101);
+  assert.equal(get('#next-bottom').disabled, true);
+  get('#prev-bottom').events.click();
+  assert.equal(rowCount(), 200);
+  state.records[300].itemName = 'last';
+  get('#record-search').events.input({target:{value:'last'}});
+  assert.equal(rowCount(), 1);
+  assert.match(get('#records-body').innerHTML, /data-id="300"/);
+  assert.equal(get('#pager').hidden, true);
   run("filterSearch = 'none'; focusPool('2001')");
   assert.match(get('#record-count').textContent, /共 301 条记录/);
   const select = get('#account-select');
@@ -144,6 +152,6 @@ async function test() {
   assert.deepEqual(merge([a,b],[b,c]).merged, [a,b,c]);
   assert.deepEqual(merge([b,c],[a,b]).merged, [a,b,c]);
   assert.equal(merge([{...a,time:'1'}],[{...a,time:'2'}]).conflicts, 1);
-  console.log('OK: timeline, load more, search, failed switch, stale response, delete guard, filters, stable sort, probability, screenshot overlap, request header');
+  console.log('OK: timeline, pagination, search, failed switch, stale response, delete guard, filters, stable sort, probability, screenshot overlap, request header');
 }
 test().catch(err => { console.error(err); process.exitCode = 1; });
