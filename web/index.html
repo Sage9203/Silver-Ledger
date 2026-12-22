@@ -15,7 +15,7 @@
       <div class="logo" aria-hidden="true"><span>✦</span></div>
       <div>
         <h1>白银之城 <span class="dot">·</span> 抽卡统计</h1>
-        <p class="sub">本地网页应用 · 记录只保存在这台电脑 · 游戏内「破幕记录」官方数据</p>
+        <p class="sub">本地网页应用 · 记录只保存在这台电脑 · 破幕记录同步 · 珍宝活动录入</p>
       </div>
     </div>
     <div class="top-actions">
@@ -32,6 +32,49 @@
   <div id="notice" class="notice" role="status" hidden></div>
 
   <main>
+    <nav class="pages" aria-label="记录类型">
+      <button id="normal-tab" aria-pressed="true">破幕记录</button>
+      <button id="event-tab" aria-pressed="false">珍宝活动</button>
+    </nav>
+    <section id="event-page" hidden>
+      <div class="event-hero panel">
+        <div>
+          <div class="event-flex"><h2 id="event-title"></h2><span id="event-status"></span></div>
+          <div id="event-totals"></div>
+        </div>
+        <button id="event-drop"><b>＋　粘贴或选择截图</b><br>Ctrl + V · 拖入抽取记录表格或完整截图<br>仅在本机识别，确认后保存</button>
+        <input type="file" id="event-file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+      <div class="event-flex event-heading">
+        <h3>珍宝奖池 <small class="muted">· 下抽概率</small></h3>
+        <select id="event-mode" aria-label="录入或试算">
+          <option value="history">按顺序录入</option>
+          <option value="owned">试算 · 勾选已获得</option>
+          <option value="left">试算 · 勾选剩余</option>
+        </select>
+      </div>
+      <div id="prizes"></div>
+      <div class="event-flex event-heading">
+        <p id="event-hint" class="muted"></p>
+        <span id="event-message" role="status"></span>
+      </div>
+      <div class="event-bottom">
+        <section class="panel">
+          <div class="event-flex"><h3 id="draw-title">抽取记录</h3>
+            <div id="event-actions">
+              <button class="btn ghost" id="undo-event">撤销</button>
+              <button class="btn primary" id="save-event">确认保存</button>
+            </div>
+          </div>
+          <div id="event-rows"></div>
+        </section>
+        <section class="panel">
+          <div class="event-flex"><h3>目标分析</h3><select id="target-prize" aria-label="目标奖品"></select></div>
+          <div id="forecast"></div>
+        </section>
+      </div>
+    </section>
+    <div id="normal-page">
     <section id="empty-state" class="panel empty-state" hidden>
       <div class="empty-star">✦</div>
       <h2>还没有抽卡记录</h2>
@@ -174,6 +217,7 @@
           </div>
         </div>
       </section>
+    </div>
   </main>
 
   <footer class="footer">
@@ -183,5 +227,6 @@
 
   <div id="toast" class="toast" hidden></div>
   <script src="/static/app.js"></script>
+  <script src="/static/events.js"></script>
 </body>
 </html>

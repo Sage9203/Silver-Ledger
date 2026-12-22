@@ -216,3 +216,59 @@ body.busy .top-actions .btn.primary { opacity: .6; pointer-events: none; }
 .backup-panel label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #backup-list { max-width: 100%; }
 #backup-result { color: var(--gold-2); }
+
+/* Treasure activity */
+.pages { display:flex; gap:24px; border-bottom:1px solid var(--line); margin-bottom:18px; }
+.pages button { border:none; background:none; color:var(--muted); padding:8px 4px 11px; cursor:pointer; font-weight:600; font-size:16px; }
+.pages [aria-pressed=true] { color:var(--gold); box-shadow:inset 0 -2px var(--gold); }
+.event-hero, .event-bottom { display:grid; grid-template-columns:1.35fr 1fr; gap:20px; }
+.event-hero {
+  padding:22px 28px; align-items:center; border-color:#444765;
+  background:radial-gradient(circle at 52% 38%, #70529655, transparent 34%),
+    radial-gradient(ellipse at bottom left,#2c4161,transparent 65%),linear-gradient(120deg,#1a2134,#171a2b);
+}
+.event-flex { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.event-hero .event-flex { justify-content:flex-start; gap:18px; }
+#event-title { font: bold 29px Georgia, "Songti SC", SimSun, serif; color:#ffe2a2; letter-spacing:.12em; }
+#event-title::before { content:"✦"; margin-right:12px; font-size:23px; }
+#event-status { color:#c7c8e3; font-size:13px; }
+#event-totals { margin-top:15px; display:grid; grid-template-columns:repeat(4,1fr); min-height:57px; color:#c2cee1; font-size:13px; }
+#event-totals strong { display:block; font-size:22px; color:#fff6de; }
+#event-drop { cursor:pointer; background:#10162366; border:1px dashed #887351; color:#b6bfd3; border-radius:12px; font-size:13px; padding:16px; line-height:1.8; }
+#event-drop b { color:var(--gold-2); font-size:16px; }
+#event-drop:disabled { opacity:.45; cursor:default; }
+.event-heading { margin:16px 0 12px; }
+.event-heading small { font-weight:400; }
+#event-message { color:var(--gold-2); }
+#prizes { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+#prizes button { background:#181f2b; color:#dce3ed; border:1px solid var(--line); border-radius:11px; padding:13px; text-align:left; cursor:pointer; }
+#prizes b { display:block; margin-top:5px; font-size:18px; font-weight:500; font-variant-numeric:tabular-nums; }
+#prizes .rare { background:linear-gradient(130deg,#372e2c,#221f25); color:#ffdb90; border-color:#695237; }
+#prizes .marked { background:#17282c; border-color:#305147; color:#91d8ba; }
+#prizes button:disabled { cursor:default; }
+#prizes button:hover:enabled, #event-drop:hover:enabled { border-color:var(--gold); background-color:#282e40; }
+#event-rows, #forecast { margin-top:14px; }
+.event-row { display:grid; grid-template-columns:24px 1fr 1fr repeat(3,30px); gap:6px; align-items:center; padding:6px 0; border-top:1px solid var(--line); }
+.event-row span { color:var(--gold); text-align:center; }
+.event-row select, .event-row input { width:100%; min-width:0; }
+.event-row button { background:transparent; border:0; color:#bec9d8; cursor:pointer; font-size:18px; }
+.event-row button:hover { color:var(--gold); }
+.event-row button:disabled { opacity:.2; }
+#forecast b { color:var(--gold); }
+#forecast p { margin:12px 0; }
+.won { padding-top:10px; border-top:1px solid var(--line); }
+.chance { display:grid; grid-template-columns:54px 1fr 91px; gap:10px; align-items:center; margin-top:6px; font-size:13px; font-variant-numeric:tabular-nums; }
+.chance span:last-child { text-align:right; }
+.chance .bar div { height:100%; background:linear-gradient(90deg,#8674b6,#e8c26b); }
+@media(max-width:1050px) {
+  #prizes { grid-template-columns:repeat(3,1fr); }
+  .event-bottom { grid-template-columns:1fr; }
+}
+@media(max-width:740px) {
+  .event-hero { grid-template-columns:1fr; padding:16px; }
+  #prizes { grid-template-columns:repeat(2,1fr); }
+  #prizes button { padding:10px; font-size:13px; }
+  .event-row { grid-template-columns:20px 1fr repeat(3,26px); }
+  .event-row input { grid-row:2; grid-column:2/-1; }
+  #event-totals strong { font-size:17px; }
+}

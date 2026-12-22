@@ -117,6 +117,13 @@ async function test() {
   await older;
   assert.equal(select.value, '2');
   assert.equal(run('state.activeAccountId'), 2);
+  run(web('events.js'));
+  const merge = run('mergeScreenshot');
+  const [a,b,c] = ['甲','乙','丙'].map(name => ({name,time:''}));
+  assert.equal(merge([a,b],[a,b]).duplicates, 2);
+  assert.deepEqual(merge([a,b],[b,c]).merged, [a,b,c]);
+  assert.deepEqual(merge([b,c],[a,b]).merged, [a,b,c]);
+  assert.equal(merge([{...a,time:'1'}],[{...a,time:'2'}]).conflicts, 1);
   console.log('OK: timeline, load more, search, failed switch, stale response, delete guard, request header');
 }
 test().catch(err => { console.error(err); process.exitCode = 1; });

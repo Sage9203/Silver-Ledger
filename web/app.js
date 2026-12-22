@@ -65,6 +65,7 @@ function lockActions() {
   $('#sync-btn').disabled = locked;
   $('#exit-btn').disabled = locked;
   $('#refresh-btn').disabled = loading || busy;
+  $('#event-page').inert = locked;
   $('#data-block').inert = locked;
   $('#records-block').inert = locked;
 }
@@ -108,7 +109,7 @@ function render() {
   const accounts = state.accounts || [];
   const select = $('#account-select');
   select.innerHTML = accounts.length
-    ? accounts.map((a) => `<option value="${a.id}">${esc(a.displayName)} · ${a.pulls} 抽</option>`).join('')
+    ? accounts.map((a) => `<option value="${a.id}">${esc(a.displayName)} · 破幕 ${a.pulls} 抽</option>`).join('')
     : '<option value="">尚未创建档案</option>';
   select.disabled = accounts.length === 0;
   if (state.activeAccountId !== null && state.activeAccountId !== undefined) {
@@ -119,6 +120,7 @@ function render() {
   $('#empty-state').hidden = hasAccount;
   $('#dashboard').hidden = !hasAccount;
 
+  if (typeof renderEventPage === 'function') renderEventPage();
   renderBackups();
   renderManualPools();
   updateUp();
@@ -516,7 +518,7 @@ async function deleteAccount() {
   if (loading || busy || !state?.activeAccountId) return;
   const acct = state.accounts.find(a => a.id === state.activeAccountId);
   if (!acct || $('#account-select').value !== String(acct.id)) return;
-  if (!confirm(`确定删除档案「${acct.displayName}」及全部 ${acct.pulls} 抽（${acct.fiveStars} 个五星）？\n删除前将自动备份整本账簿。`)) return;
+  if (!confirm(`确定删除档案「${acct.displayName}」及全部 ${acct.pulls} 抽（${acct.fiveStars} 个五星）？\n该档案的珍宝活动记录也将删除。删除前将自动备份整本账簿。`)) return;
   const res = await postJson('/api/accounts/delete', { accountId: acct.id });
   if (res.ok) {
     filterPool = ''; filterSearch = '';
@@ -550,7 +552,7 @@ async function backupAction(action) {
     if (!res.ok) throw new Error(res.error);
     if (action === 'restore') {
       const item = state.backups.find(b => b.id === id);
-      if (!confirm(`恢复 ${item.time} 的${item.kind}？\n备份含 ${res.accounts} 个档案、${res.pulls} 条记录。\n将替换当前全部档案和记录。恢复前会自动备份当前账簿。`)) return;
+      if (!confirm(`恢复 ${item.time} 的${item.kind}？\n备份含 ${res.accounts} 个档案、${res.pulls} 条破幕记录、${res.events} 条活动记录。\n将替换当前全部档案和记录。恢复前会自动备份当前账簿。`)) return;
       res = await postJson(url, {id, confirm: true});
       if (!res.ok) throw new Error(res.error);
       await loadState(null);
@@ -582,9 +584,16 @@ function bindEvents() {
     document.body.replaceChildren(message);
   });
   $('#sync-btn').addEventListener('click', doSync);
-  $('#refresh-btn').addEventListener('click', async () => { if (await reload()) toast('已刷新'); });
+  $('#refresh-btn').addEventListener('click', async () => {
+    if (typeof allowLeaveEvent === 'function' && !allowLeaveEvent()) return;
+    if (await reload()) toast('已刷新');
+  });
   $('#account-select').addEventListener('change', async (ev) => {
     const id = Number(ev.target.value);
+    if (typeof allowLeaveEvent === 'function' && !allowLeaveEvent()) {
+      ev.target.value = String(state.activeAccountId);
+      return;
+    }
     if (id) await reload(id);
   });
   $('#record-pool-filter').addEventListener('change', (ev) => { filterPool = ev.target.value; recordLimit = 300; renderRecords(); });
