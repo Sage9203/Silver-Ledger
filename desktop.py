@@ -31,8 +31,9 @@ def show_window(lock, port, tag):
         return
     try:
         from ledger_window import show
-        if not show(port, tag):
-            open_page(port)
+        if show(port, tag):
+            return True
+        open_page(port)
     except TimeoutError:
         alert(f"未检测到应用窗口。请在浏览器打开 http://127.0.0.1:{port}/")
     except Exception:
@@ -54,14 +55,46 @@ def open_when_ready(lock):
                 conn.request("GET", "/")
                 response = conn.getresponse()
                 if response.status == 200 and response.getheader("Server", "").startswith("SilverPalaceGachaStats/"):
-                    show_window(lock, port, tag.decode("ascii") or f"sl-{port:012x}")
-                    return
+                    return show_window(lock, port, tag.decode("ascii") or f"sl-{port:012x}")
             except (OSError, HTTPException):
                 pass
             finally:
                 conn.close()
         time.sleep(0.1)
     alert("白银账簿正在启动或暂时没有响应，请稍后再试。")
+
+
+def watch_window(lock, tag, app, server):
+    """Only a positively identified app window owns the service lifetime."""
+    from ledger_window import find_window, user
+
+    opened = open_when_ready(lock)
+    hwnd = None
+    while True:
+        time.sleep(0.4)
+        if hwnd and user.GetPropW(hwnd, tag):
+            continue
+        hwnd = find_window(tag)
+        if hwnd:
+            opened = True
+        if hwnd or not opened:
+            continue
+        # Allow a quick relaunch. Never quit while a writer or opener is active.
+        time.sleep(0.6)
+        if not app.sync_lock.acquire(blocking=False):
+            continue
+        lock.seek(64)
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            app.sync_lock.release()
+            continue
+        if not find_window(tag):
+            server.shutdown()
+            return
+        lock.seek(64)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        app.sync_lock.release()
 
 
 def main():
@@ -85,9 +118,15 @@ def main():
         # A fixed address can be shared by two HTTPServer instances on Windows.
         with make_server(app, port=0) as server:
             lock.seek(1)
-            lock.write(f"{server.server_port} sl-{secrets.token_hex(6)}".encode("ascii"))
-            threading.Thread(target=open_when_ready, args=(lock,), daemon=True).start()
+            tag = "sl-" + secrets.token_hex(6)
+            lock.write(f"{server.server_port} {tag}".encode("ascii"))
+            threading.Thread(target=watch_window, args=(lock, tag, app, server), daemon=True).start()
             server.serve_forever(poll_interval=0.2)
+            # In-app exit: never close a normal browser or an unrelated window.
+            from ledger_window import find_window, user
+            hwnd = find_window(tag)
+            if hwnd and user.GetPropW(hwnd, tag):
+                user.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
 
 
 if __name__ == "__main__":

@@ -272,14 +272,15 @@ def make_handler(app: App):
             except InputError as exc:
                 self._error(str(exc), 400)
                 return
+            # Keep the gate closed on exit so no new write races shutdown.
+            if not app.sync_lock.acquire(blocking=False):
+                return self._error("正在同步或保存数据，请稍后再试", 409)
             try:
                 if path == "/api/exit":
-                    if not app.sync_lock.acquire(blocking=False):
-                        return self._error("正在同步，请等同步完成后再退出", 409)
                     self._json({"ok": True})
                     self.server.shutdown()
                 elif path == "/api/sync":
-                    self._json(app.sync())
+                    self._json(app._sync())
                 elif path == "/api/accounts":
                     name = str(data.get("displayName") or "").strip()
                     if not name:
@@ -288,14 +289,9 @@ def make_handler(app: App):
                     self._json({"ok": True, "accountId": aid})
                 elif path == "/api/accounts/delete":
                     aid = positive_id(data.get("accountId"))
-                    if not app.sync_lock.acquire(blocking=False):
-                        return self._error("同步进行中，请稍后再删除档案", 409)
-                    try:
-                        if app.store.get_account(aid) is None:
-                            raise InputError("账号不存在")
-                        app.store.delete_account(aid)
-                    finally:
-                        app.sync_lock.release()
+                    if app.store.get_account(aid) is None:
+                        raise InputError("账号不存在")
+                    app.store.delete_account(aid)
                     self._json({"ok": True})
                 elif path == "/api/records/add":
                     aid = positive_id(data.get("accountId"))
@@ -357,6 +353,9 @@ def make_handler(app: App):
                 self._error("请求参数无效", 400)
             except Exception:
                 self._error("本地服务内部错误，请重试", 500)
+            finally:
+                if path != "/api/exit":
+                    app.sync_lock.release()
 
     return Handler
 
