@@ -37,6 +37,14 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
     uncertain = None
     any_unknown = False
     boundaries = {r["pulled_at"] for r in pulls if r.get("gap_before")}
+    # A partial restore may flag only one occurrence in an ambiguous second.
+    conflicts = {r.get("pulled_at"): set() for r in pulls if r.get("order_unknown")}
+    if conflicts:
+        for r in pulls:
+            kinds = conflicts.get(r.get("pulled_at"))
+            if kinds is not None:
+                gold = int(r.get("rarity") or 3) == 5
+                kinds.add("other" if not gold else "reset" if basis != "up" or r.get("is_up") else "off")
     for idx, row in enumerate(pulls, 1):
         if row.get("pulled_at") in boundaries:
             boundaries.remove(row["pulled_at"])
@@ -47,25 +55,32 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
         is_up = bool(defn.get("up") and row.get("is_up"))
         if rarity in (3, 4, 5):
             counts[str(rarity)] += 1
-        if row.get("order_unknown"):
-            uncertain = "order_unknown"
+        second = row.get("pulled_at")
+        kinds = conflicts.get(second, ())
+        # Use zero as a lower bound through a possible reset, then count
+        # every subsequent draw, even while the exact value is unknown.
+        if "reset" in kinds or "off" in kinds:
             any_unknown = True
-            pity_any = pity_up = 0
-        pity_any += 1
-        if basis == "up":
+            pity_any = 0
+        else:
+            pity_any += 1
+        if "reset" in kinds:
+            uncertain = "order_unknown"
+            pity_up = 0
+        elif basis == "up":
             pity_up += 1
         reset = rarity == 5 and (basis != "up" or is_up)
         counter = pity_up if basis == "up" else pity_any
-        if not uncertain and hard and (counter > hard or (counter == hard and not reset)):
-            history_error = True
+        over_limit = bool(hard and (counter > hard or (counter == hard and not reset)))
+        history_error |= over_limit
         if rarity == 5:
             ev = {
                 "id": row.get("id"), "pullNo": idx, "name": row.get("item_name"), "itemType": row.get("item_type"),
                 "date": row.get("pulled_at"), "isUp": is_up, "pity": None if any_unknown else pity_any,
-                "first": not five, "overLimit": bool(not uncertain and hard and (counter > hard or (counter == hard and not reset))),
+                "first": not five, "overLimit": over_limit,
             }
             if basis == "up":
-                ev["upPity"] = None if uncertain else pity_up
+                ev["upPity"] = None if uncertain or kinds else pity_up
             five.append(ev)
             if defn.get("up"):
                 if is_up:
@@ -74,10 +89,11 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
                 else:
                     off_count += 1
             pity_any = 0
-            if not row.get("order_unknown"):
+            # If every draw resets a counter, its final value is certain.
+            if "other" not in kinds:
                 any_unknown = False
-                if reset:
-                    uncertain = None
+            if reset and "other" not in kinds and "off" not in kinds:
+                uncertain = None
 
     current = pity_up if basis == "up" else pity_any
     anchored = bool(up_count if basis == "up" else five)
