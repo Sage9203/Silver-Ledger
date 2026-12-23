@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import os
 import sqlite3
 import threading
@@ -169,7 +170,23 @@ def parse_record(raw: dict) -> dict | None:
                 raise ValueError
         except ValueError:
             raise InputError("同秒位置无效") from None
-    return dict(pool_id=pid, pool_name=definition["name"], item_name=name, item_type=kind,
+    unknown = parse_flag(raw.get("up_unknown"))
+    if unknown and (is_up or rarity == 3 or not definition["up"]):
+        raise InputError("UP 状态冲突")
+    meta = raw.get("exchange") or ""
+    if meta:
+        try:
+            fields = json.loads(meta)
+            if not isinstance(fields, dict) or any(
+                not (k in ("item_id", "raw_item_id", "remote_id", "banner_id") and isinstance(v, str)
+                     or k == "is_manual_override" and type(v) is bool
+                     or k == "seq_in_batch" and type(v) is int and v >= 0
+                     or k == "source_order" and type(v) is int) for k, v in fields.items()
+            ):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise InputError("交换标识无效") from None
+    return dict(up_unknown=int(unknown), exchange=meta, pool_id=pid, pool_name=definition["name"], item_name=name, item_type=kind,
                 level=level, rarity=rarity, is_up=int(is_up), pulled_at=parse_time(date), seen_order=order,
                 gap_before=int(parse_flag(raw.get("gap_before", False))),
                 order_unknown=int(parse_flag(raw.get("order_unknown", False))))
@@ -206,9 +223,11 @@ class Store:
     def _migrate(con):
         con.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
         columns = {row[1] for row in con.execute("PRAGMA table_info(pulls)")}
-        for field in ("gap_before", "order_unknown"):
+        for field in ("gap_before", "order_unknown", "up_unknown"):
             if field not in columns:
                 con.execute(f"ALTER TABLE pulls ADD COLUMN {field} INTEGER NOT NULL DEFAULT 0")
+        if "exchange" not in columns:
+            con.execute("ALTER TABLE pulls ADD COLUMN exchange TEXT NOT NULL DEFAULT ''")
         con.execute(f"PRAGMA user_version={VERSION}")
         validate(con)
         con.commit()
@@ -380,7 +399,7 @@ class Store:
         with self._lock, self._connect() as con:
             return [dict(r) for r in con.execute(q, args).fetchall()]
 
-    def _merge(self, account_id, records, source, preview=False, pool_id=None):
+    def _merge(self, account_id, records, source, preview=False, pool_id=None, binding=None):
         """Match occurrences per second, never delete history. Caller supplies chronological rows."""
         groups = defaultdict(list)
         for row in records:
@@ -393,6 +412,22 @@ class Store:
             if preview:
                 con.execute("PRAGMA query_only = ON")
             con.execute("BEGIN IMMEDIATE" if not preview else "BEGIN")
+            if binding:
+                server, uid = binding
+                target = con.execute("SELECT * FROM accounts WHERE id=?", (account_id,)).fetchone()
+                if target["role_id"]:
+                    regional = server == "cn" and not target["key"].startswith("manual:")
+                    if regional and con.execute(
+                            "SELECT 1 FROM accounts WHERE role_id=? AND server_id<>? AND key NOT LIKE 'manual:%'",
+                            (uid, target["server_id"])).fetchone():
+                        raise InputError("多个服务器使用相同 UID，请新建独立档案导入")
+                    if uid != target["role_id"] or (server != target["server_id"] and not regional):
+                        raise InputError("文件所属账号或区服不同，请切换或新建档案")
+                elif server == "unspecified" and con.execute(
+                        "SELECT 1 FROM pulls WHERE account_id=? LIMIT 1", (account_id,)).fetchone():
+                    raise InputError("文件未注明区服，请新建空白档案导入")
+                elif not preview:
+                    con.execute("UPDATE accounts SET server_id=?,role_id=? WHERE id=?", (*binding, account_id))
             existing = defaultdict(list)
             saved_dates = defaultdict(set)
             for old in con.execute(
@@ -402,7 +437,7 @@ class Store:
                 if source == "import" and not preview:
                     saved_dates[old["pool_id"]].add(old["pulled_at"])
                 if key in groups:
-                    existing[key].append(old)
+                    existing[key].append(dict(old))
                 elif (official and records and old["source"] == "official" and old["pool_id"] == pool_id
                       and old["pulled_at"] >= records[0]["pulled_at"]):
                     raise InputError("本次同步缺少部分已有记录，已保留原数据")
@@ -425,19 +460,46 @@ class Store:
                 old_rows = existing[key]
                 available = defaultdict(deque)
                 for old in sorted(old_rows, key=lambda x: x["source"] != "official"):
-                    available[_identity(old)].append(old)
+                    available[_identity(old), old['up_unknown']].append(old)
                 explicit = all(r["seen_order"] is not None for r in batch)
                 if explicit:
                     batch.sort(key=lambda r: -r["seen_order"])
                     # Legacy imports can have tied positions. Use their file order as a tie-breaker.
                     if len({r["seen_order"] for r in batch}) != len(batch):
                         explicit = False
-                matches = []
-                for row in batch:
-                    copies = available[_identity(row)]
-                    matches.append(copies.popleft() if copies else None)
+                # Reserve exact UP matches before reconciling missing flags.
+                matches = [None] * len(batch)
+                for i, row in enumerate(batch):
+                    copies = available[_identity(row), row["up_unknown"]]
+                    if copies:
+                        matches[i] = copies.popleft()
+                for i, row in enumerate(batch):
+                    if matches[i] or row["rarity"] == 3 or source == "manual":
+                        continue
+                    for up in (False, True):
+                        key_id = (row["item_name"], row["item_type"], normalize_level(row["rarity"], up))
+                        copies = available[key_id, 1 - row["up_unknown"]]
+                        if copies:
+                            old = matches[i] = copies.popleft()
+                            if row["up_unknown"]:
+                                row.update(level=old["level"], is_up=old["is_up"], up_unknown=0)
+                            else:
+                                updated.add(old["id"])
+                                old.update(level=row["level"], is_up=row["is_up"], up_unknown=0)
+                                if not preview:
+                                    con.execute("UPDATE pulls SET level=?,is_up=?,up_unknown=0 WHERE id=?",
+                                                (row["level"], row["is_up"], old["id"]))
+                            break
                 if source == "import":
                     for row, old in zip(batch, matches):
+                        if old and row["exchange"]:
+                            saved = json.loads(old["exchange"] or "{}")
+                            merged = json.loads(row["exchange"]) | saved
+                            if merged != saved:
+                                updated.add(old["id"])
+                                if not preview:
+                                    con.execute("UPDATE pulls SET exchange=? WHERE id=?",
+                                                (json.dumps(merged, ensure_ascii=False), old["id"]))
                         if old and (row["order_unknown"] > old["order_unknown"] or row["gap_before"] > old["gap_before"]):
                             updated.add(old["id"])
                             if preview:
@@ -477,10 +539,10 @@ class Store:
                 # order retains the original sort keys, including holes from deletions.
                 complete = not extras and len(batch) > len(old_rows)
                 if complete and not official:
-                    # The file may fill holes, but it may not reorder existing official events.
+                    # A larger import may fill holes but must respect the saved sequence.
                     ordered = iter(_identity(row) for row in batch)
-                    if any(_identity(old) not in ordered for old in old_rows if old["source"] == "official"):
-                        raise InputError("备份顺序与已有官方记录冲突，请核对同秒记录")
+                    if any(_identity(old) not in ordered for old in old_rows):
+                        raise InputError("备份顺序与已有记录冲突，请核对同秒记录")
                 floor = min((o["seen_order"] for o in old_rows), default=1) - 1
                 if preview:
                     new = sum(old is None for old in matches)
@@ -508,10 +570,11 @@ class Store:
                         continue
                     cur = con.execute(
                         """INSERT INTO pulls(account_id,pool_id,pool_name,item_type,item_name,level,rarity,is_up,
-                                             pulled_at,seen_order,source,imported_at,order_unknown,gap_before)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                             pulled_at,seen_order,source,imported_at,order_unknown,gap_before,up_unknown,exchange)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (account_id, row["pool_id"], row["pool_name"], row["item_type"], row["item_name"],
-                         row["level"], row["rarity"], row["is_up"], row["pulled_at"], order, source, ts, row["order_unknown"], row["gap_before"]))
+                         row["level"], row["rarity"], row["is_up"], row["pulled_at"], order, source, ts, row["order_unknown"], row["gap_before"],
+                         row["up_unknown"], row["exchange"]))
                     inserted += 1
                     if source == "manual":
                         manual_id = int(cur.lastrowid)
@@ -558,7 +621,7 @@ class Store:
             con.commit()
             return cur.rowcount > 0
 
-    def import_records(self, account_id: int, records: list[dict], *, preview=False) -> dict:
+    def import_records(self, account_id: int, records: list[dict], *, preview=False, binding=None) -> dict:
         parsed = []
         for index, raw in enumerate(records, 1):
             try:
@@ -571,7 +634,7 @@ class Store:
         with self._lock:
             if parsed and not preview:
                 self.backup("import")
-            return self._merge(account_id, parsed, "import", preview)
+            return self._merge(account_id, parsed, "import", preview, binding=binding)
 
     # --------------------------------------------------------------- export
     def export_payload(self, account_id: int) -> dict:
@@ -592,6 +655,7 @@ class Store:
                     "pool_id": r["pool_id"], "pool_name": r["pool_name"], "item_type": r["item_type"],
                     "item_name": r["item_name"], "rarity": r["rarity"], "is_up": bool(r["is_up"]),
                     "level": r["level"], "pulled_at": r["pulled_at"], "source": r["source"], "seen_order": r["seen_order"],
+                    "exchange": r["exchange"], "up_unknown": bool(r["up_unknown"]),
                     "order_unknown": bool(r["order_unknown"]), "gap_before": bool(r["gap_before"]),
                 }
                 for r in rows
@@ -608,10 +672,10 @@ class Store:
             return text
 
         w = csv.writer(out, lineterminator="\n", quoting=csv.QUOTE_ALL)
-        w.writerow(["pulled_at", "pool_id", "pool_name", "item_type", "item_name", "rarity", "is_up", "level", "source", "seen_order", "order_unknown", "gap_before"])
+        w.writerow(["pulled_at", "pool_id", "pool_name", "item_type", "item_name", "rarity", "is_up", "level", "source", "seen_order", "order_unknown", "gap_before", "up_unknown", "exchange"])
         for r in payload["records"]:
             w.writerow([r["pulled_at"], r["pool_id"], cell(r["pool_name"]), cell(r["item_type"]), cell(r["item_name"]),
-                        r["rarity"], "1" if r["is_up"] else "0", r["level"], r["source"], r["seen_order"], int(r["order_unknown"]), int(r["gap_before"])])
+                        r["rarity"], "1" if r["is_up"] else "0", r["level"], r["source"], r["seen_order"], int(r["order_unknown"]), int(r["gap_before"]), int(r["up_unknown"]), r["exchange"]])
         return out.getvalue()
 
 

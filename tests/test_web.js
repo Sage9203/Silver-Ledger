@@ -47,6 +47,18 @@ async function test() {
   context.fetch = async () => response(state);
   run('bindEvents()');
   await run('loadState(1)');
+  state.items = [['阿芙', 'char_alf', 4], ['硬币之谜', 'motive_12031001', 3]];
+  run('renderManualPools()');
+  assert.match(get('#known-items').innerHTML, /阿芙/);
+  get('#manual-pool').value = '2001';
+  for (const [name, kind, stars] of [['阿芙','角色','4'], ['硬币之谜','动机','3']]) {
+    get('#manual-name').value = name;
+    get('#manual-up').checked = true;
+    get('#manual-name').events.input();
+    assert.equal(get('#manual-type').value, kind);
+    assert.equal(get('#manual-rarity').value, stars);
+    assert.equal(get('#manual-up').checked, false);
+  }
   const pool = state.stats.pools[0];
   const original = {...pool};
   for (const pityStatus of ['order_unknown', 'continuity_unknown']) {

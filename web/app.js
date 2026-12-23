@@ -156,6 +156,7 @@ function renderAccountButtons() {
 }
 
 function setExportsEnabled(enabled) {
+  $('#export-spgf').disabled = !enabled;
   for (const sel of ['#export-json', '#export-csv']) {
     const a = $(sel);
     if (!a) continue;
@@ -234,7 +235,7 @@ function renderPools() {
     const complete = st.poolId === '4001' && st.pityStatus === 'debut_limit' &&
       st.total === st.hardPity && !st.historyError && !st.coverage?.hasUnverifiedBoundary;
     const warning = {
-      continuity_unknown:'记录未衔接', order_unknown:'同秒顺序待核对',
+      continuity_unknown:'记录未衔接', order_unknown:'同秒顺序待核对', up_unknown:'五星 UP 待核对',
       invalid:'保底未重置，请核对记录', debut_limit:'已达首演上限，请核对记录',
     }[st.pityStatus];
     const ratio = Math.min(100, 100 * st.currentPity / st.hardPity);
@@ -254,6 +255,7 @@ function renderPools() {
     if (!state.poolSync?.[st.poolId] && !state.poolAttempts?.[st.poolId]) details.push('仅有本地记录');
     if (st.avg5 != null) details.push('平均五星抽数 ' + fmt(st.avg5));
     if (st.rate) details.push(`综合概率 ${pct(st.rate)}，期望 ${fmt(st.expectedAvg)} 抽`);
+    if (st.unknownUp) details.push(`另有 ${st.unknownUp} 个五星 UP 待核对`);
     if (st.hasUp) details.push(`UP ${st.upCount} 次，非 UP ${st.offCount} 次`);
     if (st.remainingCrystals != null) details.push(`保底还需至多 ${fmt(st.remainingCrystals)} 水晶`);
     if (state.poolSync?.[st.poolId]) details.push('更新于 ' + state.poolSync[st.poolId]);
@@ -276,11 +278,11 @@ function renderFiveStars() {
   $('#more-five').hidden = state.stats.fiveStars.length <= 5;
   el.innerHTML = five.map(f => {
     const limited = state.stats.pools.find(p => p.poolId === f.poolId)?.hasUp;
-    const interval = f.pity == null ? '抽数待核对' : `${f.first ? '从记录起点算起' : '距上次五星'} ${f.pity} 抽`;
+    const interval = f.pity == null ? '抽数待核对' : (f.first ? '首个五星' : `距上次五星 ${f.pity} 抽`);
     const count = f.upPity == null ? '' : `，UP 保底 ${f.upPity} 抽${f.isUp ? '' : '（未重置）'}`;
     return `<button class="five-row" data-pool="${esc(f.poolId)}">
       <span class="gem">✦</span>
-      <span><b>${esc(f.name)}</b> ${limited ? (f.isUp ? '<em>UP</em>' : '<small>非 UP</small>') : ''}
+      <span><b>${esc(f.name)}</b> ${limited ? (f.isUp === null ? '<small>UP 待核对</small>' : f.isUp ? '<em>UP</em>' : '<small>非 UP</small>') : ''}
       <small>${esc(f.poolName)}　${esc(f.date)}</small></span>
       <span class="interval" title="${interval}${count}">第 ${fmt(f.pullNo)} 抽<small>${interval}</small></span>
     </button>`;
@@ -315,7 +317,7 @@ function renderRecords() {
   const limited = new Set(state.poolDefs.filter(d => d.up).map(d => d.poolId));
   const list = all.filter((r) => {
     if (stars && Number(stars) !== r.rarity || type && type !== r.itemType || source && source !== r.source) return false;
-    if (up && (!limited.has(r.poolId) || r.rarity < 4 || (up === 'UP') !== Boolean(r.isUp))) return false;
+    if (up && (!limited.has(r.poolId) || r.rarity < 4 || r.isUp === null || (up === 'UP') !== Boolean(r.isUp))) return false;
     if (filterPool && r.poolId !== filterPool) return false;
     if (search && !(r.itemName || '').toLowerCase().includes(search)
       && !(r.poolName || '').toLowerCase().includes(search)
@@ -341,7 +343,7 @@ function renderRecords() {
         <td class="rarity-${r.rarity}">${esc(r.itemName)}</td>
         <td class="pool-cell">${esc(r.poolName)}</td>
         <td class="rarity-${r.rarity}">${'★'.repeat(r.rarity || 3)}</td>
-        <td>${r.isUp ? '<span class="upmark">UP</span>' : (limited.has(r.poolId) && r.rarity >= 4 ? '非 UP' : '—')}</td>
+        <td>${r.isUp === null ? '待核对' : r.isUp ? '<span class="upmark">UP</span>' : (limited.has(r.poolId) && r.rarity >= 4 ? '非 UP' : '—')}</td>
         <td class="muted">${esc(sourceText[r.source] || r.source || '')}</td>
         <td><button class="del-btn" type="button" data-id="${r.id}" title="删除这一条记录">✕</button></td>
       </tr>`).join('');
@@ -380,6 +382,8 @@ function updateUp(event) {
 function renderManualPools() {
   const sel = $('#manual-pool');
   if (!sel) return;
+  $('#known-items').innerHTML = (state.items || []).map(([name, code, stars]) =>
+    `<option value="${esc(name)}">${stars} 星${code.startsWith('char_') ? '角色' : '动机'}</option>`).join('');
   const cur = sel.value;
   const defs = state.poolDefs || [];
   sel.innerHTML = defs.map((d) => `<option value="${esc(d.poolId)}">${esc(d.name)}</option>`).join('');
@@ -463,6 +467,30 @@ async function deleteRecord(pullId) {
   else showNotice('删除失败：' + (res.error || '未知错误'), 'err', 4000);
 }
 
+function fillItem() {
+  const item = state.items?.find(([name]) => name === $('#manual-name').value.trim());
+  $('#manual-up').checked = false;
+  if (!item) return;
+  $('#manual-type').value = item[1].startsWith('char_') ? '角色' : '动机';
+  $('#manual-rarity').value = String(item[2]);
+  updateUp();
+}
+
+async function exportSpgf() {
+  const account = state.accounts.find(a => a.id === state.activeAccountId);
+  if (!account) return;
+  const uid = account.hasUid ? '' : prompt('请填写此档案对应的国服 UID，仅用于本次导出。');
+  if (!account.hasUid && !uid?.trim()) return;
+  if (!confirm('导出当前国服档案的 SPGF 1.0？文件含 UID，不含珍宝、历史缺口、顺序争议和完整来源。其他工具可能按现有顺序计算保底。保留这些信息请使用整本备份。')) return;
+  const result = await postJson('/api/spgf', {accountId: account.id, uid});
+  if (!result.ok) return showNotice(result.error, 'err');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(result.file)], {type:'application/json'}));
+  link.download = 'silver-ledger-spgf.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 async function onImportFile(file) {
   if (busy || loading || !state || !state.activeAccountId) { showNotice('请先同步记录或在数据管理中新建档案，再导入。', 'warn', 4000); return; }
   if (file.size > 6 * 1024 * 1024) { showNotice('文件太大（最大 6 MB）', 'err'); return; }
@@ -471,10 +499,20 @@ async function onImportFile(file) {
   try { text = await file.text(); } catch (e) { showNotice('无法读取文件', 'err'); return; }
   const format = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'json';
   const body = { accountId: target.id, format, text };
+  if (format === 'json') {
+    let blocks;
+    try { blocks = JSON.parse(text)?.accounts; } catch { /* Server reports malformed JSON. */ }
+    if (Array.isArray(blocks) && blocks.length > 1) {
+      const choices = blocks.map((a, i) => `${i + 1}. ${a?.region === 'global' ? '国际服' : '国服'} · 尾号 ${String(a?.uid).slice(-4)}`);
+      const answer = prompt('输入要导入的账号序号，每次只导入一个账号。\n' + choices.join('\n'));
+      if (!answer) return;
+      body.selection = Number(answer) - 1;
+    }
+  }
   const plan = await postJson('/api/import', { ...body, preview: true });
   if (!plan.ok) { showNotice('导入检查失败：' + plan.error, 'err'); return; }
   if (busy || loading || target.id !== state.activeAccountId) { showNotice('档案已变更，导入已取消', 'warn'); return; }
-  if (!confirm(`导入到「${target.displayName}」？预计新增 ${plan.inserted} 条，更新 ${plan.updated} 条，跳过 ${plan.skipped} 条，同秒需核对 ${plan.conflicts} 条。请确认文件所属账号。`)) return;
+  if (!confirm(`${plan.label ? plan.label + "\n" : ""}导入到「${target.displayName}」？预计新增 ${plan.inserted} 条，更新 ${plan.updated} 条，跳过 ${plan.skipped} 条，同秒需核对 ${plan.conflicts} 条。请确认文件所属账号。`)) return;
   const res = await postJson('/api/import', body);
   if (res.ok) {
     showNotice(`导入完成：新增 ${res.inserted} 条，更新 ${res.updated} 条，跳过重复 ${res.skipped} 条` + (res.invalid ? `，无法解析 ${res.invalid} 条` : ''), 'ok', 5000);
@@ -608,9 +646,11 @@ function bindEvents() {
     ev.preventDefault();
     turnPage($('#page-number').valueAsNumber);
   });
+  $('#export-spgf').addEventListener('click', exportSpgf);
+  $('#manual-name').addEventListener('input', fillItem);
   $('#manual-rarity').addEventListener('change', updateUp);
   $('#manual-form').addEventListener('submit', addManual);
-  $('#manual-pool').addEventListener('change', updateUp);
+  $('#manual-pool').addEventListener('change', ev => { updateUp(ev); fillItem(); });
   $('#import-file').addEventListener('change', async (ev) => {
     const file = ev.target.files && ev.target.files[0];
     ev.target.value = '';

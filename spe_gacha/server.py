@@ -16,7 +16,8 @@ from . import __version__, event_ocr, events, he_sdk
 from .backups import BackupError
 from .he_sdk import POOL_DEFS, POOL_ORDER, SessionError
 from .stats import CRYSTALS_PER_PULL, compute_all
-from .store import InputError, Store, import_payload, parse_csv
+from .exchange import ITEMS, decode, export_spgf
+from .store import InputError, Store, parse_csv
 
 MAX_BODY = 8 * 1024 * 1024
 
@@ -61,7 +62,7 @@ class App:
             records = [
                 {"id": p["id"], "poolId": p["pool_id"], "poolName": p["pool_name"], "itemType": p["item_type"],
                  "itemName": p["item_name"], "rarity": p["rarity"],
-                 "isUp": bool(p["is_up"] and p["rarity"] >= 4 and POOL_DEFS.get(p["pool_id"], {}).get("up")),
+                 "isUp": None if p["up_unknown"] else bool(p["is_up"] and p["rarity"] >= 4 and POOL_DEFS.get(p["pool_id"], {}).get("up")),
                  "pulledAt": p["pulled_at"], "level": p["level"], "source": p["source"]}
                 for p in reversed(pulls)
             ]
@@ -77,7 +78,7 @@ class App:
                 name = name.replace(a["role_id"], "…" + a["role_id"][-4:])
             accent_accounts.append({
                 "id": a["id"], "displayName": name, "createdAt": a["created_at"], "lastSyncAt": a["last_sync_at"],
-                "pulls": a["pulls"], "fiveStars": a["five_stars"],
+                "hasUid": bool(a["role_id"]), "pulls": a["pulls"], "fiveStars": a["five_stars"],
             })
 
         return {
@@ -94,6 +95,7 @@ class App:
             "backups": self.store.backups.history(),
             "backupWarning": self.store.backup_warning,
             "poolAttempts": attempts,
+            "items": ITEMS,
             "poolDefs": [
                 {"poolId": pid, **{k: v for k, v in POOL_DEFS[pid].items()}}
                 for pid in POOL_ORDER
@@ -377,6 +379,11 @@ def make_handler(app: App):
                     pid = positive_id(data.get("id"))
                     ok = app.store.delete_pull(positive_id(data.get("accountId")), pid)
                     self._json({"ok": ok})
+                elif path == "/api/spgf":
+                    aid = positive_id(data.get("accountId"))
+                    if not app.store.get_account(aid):
+                        raise InputError("请先选择档案")
+                    self._json({"ok": True, "file": export_spgf(app.store.export_payload(aid), data.get("uid"))})
                 elif path == "/api/import":
                     aid = positive_id(data.get("accountId"))
                     target = app.store.get_account(aid)
@@ -384,6 +391,7 @@ def make_handler(app: App):
                         raise InputError("请先选择或创建账号")
                     fmt = str(data.get("format") or "json").lower()
                     text = str(data.get("text") or "")
+                    binding, label = None, ""
                     if fmt == "csv":
                         records = parse_csv(text)
                     else:
@@ -391,14 +399,13 @@ def make_handler(app: App):
                             payload = json.loads(text)
                         except ValueError:
                             raise InputError("无法解析 JSON 文件") from None
-                        info = payload.get("account") if isinstance(payload, dict) else None
-                        if isinstance(info, dict) and target["role_id"] and info.get("role_id"):
-                            if any(str(info.get(k)) != target[k] for k in ("role_id", "server_id")):
-                                raise InputError("备份所属账号不同，请切换或新建档案")
-                        records = import_payload(payload)
+                        records, binding, label = decode(payload, data.get("selection"))
                     if not records:
                         raise InputError("没有解析到任何抽卡记录（请确认 JSON/CSV 格式）")
-                    res = app.store.import_records(aid, records, preview=data.get("preview") is True)
+                    res = app.store.import_records(aid, records, preview=data.get("preview") is True, binding=binding)
+                    res["label"] = label
+                    if binding and not target["role_id"]:
+                        res["label"] += " 确认后此档案将关联文件中的账号。"
                     if data.get("preview") is not True:
                         app.store.auto_backup()
                     self._json({"ok": True, **res})

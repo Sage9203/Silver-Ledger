@@ -68,7 +68,8 @@
                 </select>
               </label>
               <label class="wide">名称
-                <input id="manual-name" type="text" placeholder="角色或动机名称" required maxlength="80">
+                <input id="manual-name" type="text" list="known-items" placeholder="搜索或填写名称" required maxlength="128">
+                <datalist id="known-items"></datalist>
               </label>
               <label>星级
                 <select id="manual-rarity">
@@ -188,9 +189,10 @@
             <div class="btn-row">
               <a id="export-json" class="btn" href="#" download>导出 JSON</a>
               <a id="export-csv" class="btn" href="#" download>导出 CSV</a>
+              <button class="btn" id="export-spgf">导出 SPGF</button>
               <label class="btn file-btn">导入文件<input id="import-file" type="file" accept=".json,.csv,application/json,text/csv" hidden></label>
             </div>
-            <p class="muted small">导入时自动检查重复记录。JSON 含账号信息，请妥善保管。</p>
+            <p class="muted small">支持账簿 JSON、CSV、SPGF 1.0、AixLnyt 和 NekoGame JSON。导入前可核对重复记录。JSON 含账号信息，请妥善保管。</p>
           </div>
 
           <div class="panel">

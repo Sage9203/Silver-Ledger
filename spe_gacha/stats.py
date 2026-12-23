@@ -30,7 +30,7 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
     rate = defn.get("rate")
     counts = {"5": 0, "4": 0, "3": 0}
     five: list[dict] = []
-    up_count = off_count = 0
+    up_count = off_count = unknown_count = 0
     pity_any = 0
     pity_up = 0
     history_error = False
@@ -69,21 +69,26 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
             pity_up = 0
         elif basis == "up":
             pity_up += 1
+        unknown = bool(row.get("up_unknown"))
         reset = rarity == 5 and (basis != "up" or is_up)
         counter = pity_up if basis == "up" else pity_any
-        over_limit = bool(hard and (counter > hard or (counter == hard and not reset)))
+        over_limit = bool(hard and (counter > hard or (counter == hard and not reset and not (rarity == 5 and unknown))))
         history_error |= over_limit
         if rarity == 5:
             ev = {
                 "id": row.get("id"), "pullNo": idx, "name": row.get("item_name"), "itemType": row.get("item_type"),
-                "date": row.get("pulled_at"), "isUp": is_up, "pity": None if any_unknown else pity_any,
+                "date": row.get("pulled_at"), "isUp": None if unknown else is_up, "pity": None if any_unknown else pity_any,
                 "first": not five, "overLimit": over_limit,
             }
             if basis == "up":
-                ev["upPity"] = None if uncertain or kinds else pity_up
+                ev["upPity"] = None if uncertain or kinds or unknown else pity_up
             five.append(ev)
             if defn.get("up"):
-                if is_up:
+                if unknown:
+                    unknown_count += 1
+                    uncertain = "up_unknown"
+                    pity_up = 0
+                elif is_up:
                     up_count += 1
                     pity_up = 0
                 else:
@@ -148,7 +153,8 @@ def compute_pool(pool_id: str, pulls: list[dict]) -> dict:
         "rating": rating,
         "upCount": up_count,
         "offCount": off_count,
-        "upRate": _safe_pct(up_count, up_count + off_count) if (up_count + off_count) else None,
+        "unknownUp": unknown_count,
+        "upRate": None if unknown_count else _safe_pct(up_count, up_count + off_count) if (up_count + off_count) else None,
     }
 
 
@@ -192,6 +198,6 @@ def compute_all(pulls: list[dict], pool_ids: list[str] | None = None) -> dict:
         "avg5": round(total / counts["5"], 2) if counts["5"] else None,
         "limitedUp": limited_up,
         "limitedOff": limited_off,
-        "limitedUpRate": _safe_pct(limited_up, limited_up + limited_off) if (limited_up + limited_off) else None,
+        "limitedUpRate": None if any(p["unknownUp"] for p in pools) else _safe_pct(limited_up, limited_up + limited_off) if (limited_up + limited_off) else None,
     }
     return {"pools": pools, "overall": overall, "fiveStars": five_all}

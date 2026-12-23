@@ -7,7 +7,7 @@ import re
 import sqlite3
 
 
-VERSION = 2
+VERSION = 3
 KINDS = {"event": "活动保存后", "daily": "日常自动备份", "manual": "手动备份", "upgrade": "升级前",
          "restore": "恢复前", "delete": "删除档案前", "import": "导入前"}
 NAME = re.compile(r"(\d{8}-\d{12})-(event|daily|manual|upgrade|restore|delete|import)\.sqlite")
@@ -43,6 +43,8 @@ def validate(db):
         required = set(fields.split())
         if name == "pulls" and version:
             required.update(("order_unknown", "gap_before"))
+        if name == 'pulls' and version >= 3:
+            required.update(('up_unknown', 'exchange'))
         if not required <= columns:
             raise BackupError("不是兼容的白银账簿数据库，或缺少必要字段。")
     if db.execute("PRAGMA foreign_key_check").fetchone():

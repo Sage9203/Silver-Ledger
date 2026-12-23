@@ -38,6 +38,20 @@ py -3.13 -m venv .venv
 - **自动保护**　启动、同步、录入或导入时检查变化，每天最多一份日常备份。日常、导入前、删除档案前三类分别保留最近 10 份。手动、升级前和恢复前备份不自动清理。建议另存重要备份到其他磁盘。
 - **备份记录**　命令行版默认数据库为 `data/gacha.db`。更新或更换目录前，建议先导出 JSON 并另存。数据库和备份可能含有账号信息，请勿公开上传。
 
+## 和其他工具交换记录
+
+在「数据管理」选择「导入文件」，核对目标档案和预计新增条数后确认。含账号的文件会关联未绑定的档案，已有其他账号的档案请勿混用。CSV 不含账号。手动补录时输入部分名称即可选择候选，选中后自动填写类型和星级。当期 UP 需自行确认。未收录的物品可以直接输入。
+
+| 文件 | 支持范围 |
+| --- | --- |
+| [侦探手账 v1.0.7](https://github.com/Heluowen/SilverPalace-Toolkit/blob/v1.0.7/src/silver_palace/models/schema.py) SPGF 1.0 | 国服五池双向交换。多账号文件每次选一个。导出当前档案，无 UID 时临时填写。按来源顺序、批内序号升序排列，无法区分的同秒记录标为待核对。 |
+| [AixLnyt](https://github.com/AixLnyt/silver-palace-toolkit/blob/8a39c19/docs/export-format.md) 1.0 / 1.1 | 导入单池或多池 JSON。保留服务器原时间和原语言。未提供区服，请为每个区服单独建档，避免混用不同语言。 |
+| [NekoGame v2.4.2](https://github.com/Summer-Neko/NekoGame/blob/v2.4.2/src/utils/analysisGacha/silverRecords.js) | 导入国服 v4.0 的 silverpalace 段。反向可用账簿 JSON。 |
+
+SPGF 的国服标记不区分具体服务器，导入前请核对 UID。同秒重复按出现次数合并，不将物品编号当成抽取编号。文件缺少 UP 时，限时四、五星显示待核对，未知五星不计为非 UP。第三方工具可能忽略缺口、顺序争议和未知 UP 标记。SPGF 只保留已识别的标识、手动覆盖标志和可用顺序，不传递任意扩展字段。完整迁移所有档案和珍宝活动请使用整本备份。
+
+本地候选表按[侦探手账词典](https://github.com/Heluowen/SilverPalace-Toolkit/blob/1b7cea5/configs/items.json)的名称、交换标识及星级整理（MIT，Copyright (c) 2026 SilverPalace-Toolkit Contributors，许可全文见 [LICENSE](LICENSE)），使用 [SilverPalaceWiki](https://github.com/mc-ctrl/SilverPalaceWiki/blob/1ffff38/README.zh-CN.md) 和 NekoGame 交叉核对。仅收录一致的 59 项。游戏数据及素材权利归原权利人所有。运行时无需访问这些网站。
+
 ## 开发与测试
 
 安装上述依赖后，在项目根目录执行。前端测试只需 Node.js，无需安装 npm 包。

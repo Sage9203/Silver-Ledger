@@ -63,6 +63,7 @@ main { margin-left:var(--rail); padding:0 var(--pad) 3rem; }
 header,.heading,.event-flex,.btn-row,.record-tools,.toolbar,.progress-label { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; }
 header,.heading,.event-flex,.progress-label { justify-content:space-between; }
 header { padding:1.55rem 0 1.35rem; border-bottom:1px solid var(--line); margin-bottom:1.6rem; }
+nav button,#account-select { transition:border-color .14s; }
 #account-select { max-width:25vw; }
 .panel { background:var(--panel); padding:1.45rem; border:1px solid var(--line); border-radius:var(--radius); }
 .panel p,.btn-row { margin-top:1rem; }
