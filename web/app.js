@@ -481,7 +481,7 @@ async function exportSpgf() {
   if (!account) return;
   const uid = account.hasUid ? '' : prompt('请填写此档案对应的国服 UID，仅用于本次导出。');
   if (!account.hasUid && !uid?.trim()) return;
-  if (!confirm('导出当前国服档案的 SPGF 1.0？文件含 UID，不含珍宝、历史缺口、顺序争议和完整来源。其他工具可能按现有顺序计算保底。保留这些信息请使用整本备份。')) return;
+  if (!confirm('导出当前国服档案的 SPGF 1.0？文件含 UID，不含珍宝和完整来源。其他工具可能忽略或删除历史缺口和顺序争议，导致保底显示不准。迁移破幕记录建议用账簿 JSON，迁移全部数据请用整本备份。')) return;
   const result = await postJson('/api/spgf', {accountId: account.id, uid});
   if (!result.ok) return showNotice(result.error, 'err');
   const link = document.createElement('a');

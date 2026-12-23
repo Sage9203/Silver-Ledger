@@ -113,3 +113,41 @@ class ExchangeTests(unittest.TestCase):
             self.load(neko)
         self.a = self.store.create_manual_account("国服")
         self.assertEqual(self.load(neko)["inserted"], 1)
+
+    def check_migration(self, field, count):
+        payload = self.store.export_payload(self.a)
+        self.assertIsNone(compute_pool("2001", payload["records"])["currentPity"])
+        other = Store(str(Path(self.store.db_path).with_name("new.db")))
+        aid = other.create_manual_account("新档案")
+        rows, binding, _ = decode(export_spgf(payload))
+        for expected in (count, 0):
+            self.assertEqual(other.import_records(aid, rows, binding=binding)["inserted"], expected)
+        saved = other.get_pulls(aid)
+        self.assertEqual(len(saved), count)
+        self.assertIsNone(compute_pool("2001", saved)["currentPity"])
+        self.assertEqual([r[field] for r in saved], [r[field] for r in payload["records"]])
+
+    def test_migrate_disputed_ten(self):
+        batch = [draw(i) for i in range(10)]
+        batch[2] = draw(2, rarity=5, is_rate_up=True, item_name="红蔷薇", item_type="character")
+        self.load(document(*batch))
+        batch[2]["seq_in_batch"], batch[4]["seq_in_batch"] = 4, 2
+        self.load(document(*batch))
+        self.check_migration("order_unknown", 10)
+
+    def test_migrate_gap(self):
+        self.load(document(draw(rarity=5, is_rate_up=True)))
+        self.load(document(draw(pulled_at="2026-12-21T00:00:00Z")))
+        self.check_migration("gap_before", 2)
+
+    def test_plain_and_resaved_spgf(self):
+        self.load(document(draw(rarity=5, is_rate_up=True), draw(1)))
+        plain = export_spgf(self.store.export_payload(self.a))
+        self.assertNotIn("silver_ledger", plain["accounts"][0]["list"][0])
+        self.assertEqual(compute_pool("2001", self.store.get_pulls(self.a))["currentPity"], 1)
+        self.load(document(draw(pulled_at="2026-12-21T00:00:00Z")))
+        saved = export_spgf(self.store.export_payload(self.a))
+        saved["accounts"][0]["list"][-1].pop("silver_ledger")
+        self.assertIn("转存", decode(saved)[2])
+        self.assertEqual(self.load(saved)["inserted"], 0)
+        self.assertTrue(self.store.get_pulls(self.a)[-1]["gap_before"])

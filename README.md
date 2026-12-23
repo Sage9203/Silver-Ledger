@@ -48,7 +48,7 @@ py -3.13 -m venv .venv
 | [AixLnyt](https://github.com/AixLnyt/silver-palace-toolkit/blob/8a39c19/docs/export-format.md) 1.0 / 1.1 | 导入单池或多池 JSON。保留服务器原时间和原语言。未提供区服，请为每个区服单独建档，避免混用不同语言。 |
 | [NekoGame v2.4.2](https://github.com/Summer-Neko/NekoGame/blob/v2.4.2/src/utils/analysisGacha/silverRecords.js) | 导入国服 v4.0 的 silverpalace 段。反向可用账簿 JSON。 |
 
-SPGF 的国服标记不区分具体服务器，导入前请核对 UID。同秒重复按出现次数合并，不将物品编号当成抽取编号。文件缺少 UP 时，限时四、五星显示待核对，未知五星不计为非 UP。第三方工具可能忽略缺口、顺序争议和未知 UP 标记。SPGF 只保留已识别的标识、手动覆盖标志和可用顺序，不传递任意扩展字段。完整迁移所有档案和珍宝活动请使用整本备份。
+SPGF 的国服标记不区分具体服务器，导入前请核对 UID。同秒重复按出现次数合并，不将物品编号当成抽取编号。文件缺少 UP 时，限时四、五星显示待核对，未知五星不计为非 UP。迁移破幕记录优先使用账簿 JSON。白银账簿导出的 SPGF 在有争议的记录上使用可选字段 `silver_ledger.order_unknown` 和 `silver_ledger.gap_before`，两者均为本工具扩展。第三方工具可能忽略或删除这些信息，转存后无法凭空恢复，保底可能显示不准。SPGF 只保留已识别的标识、手动覆盖标志和可用顺序，不传递任意扩展字段。完整迁移所有档案和珍宝活动请使用整本备份。
 
 本地候选表按[侦探手账词典](https://github.com/Heluowen/SilverPalace-Toolkit/blob/1b7cea5/configs/items.json)的名称、交换标识及星级整理（MIT，Copyright (c) 2026 SilverPalace-Toolkit Contributors，许可全文见 [LICENSE](LICENSE)），使用 [SilverPalaceWiki](https://github.com/mc-ctrl/SilverPalaceWiki/blob/1ffff38/README.zh-CN.md) 和 NekoGame 交叉核对。仅收录一致的 59 项。游戏数据及素材权利归原权利人所有。运行时无需访问这些网站。
 

@@ -65,9 +65,15 @@ def spgf_rows(block):
                     meta[field] = item[field]
             if item.get("is_manual_override") is True:
                 meta["is_manual_override"] = True
+            flags = item.get("silver_ledger", {})
+            if not isinstance(flags, dict) or any(type(flags.get(k, False)) is not bool
+                                                  for k in ("order_unknown", "gap_before")):
+                raise InputError("白银账簿的顺序或缺口标记无效，请改用原生 JSON")
             yield dict(pool_id=pid, item_name=name, item_type=kind, rarity=stars, is_up=up,
                        up_unknown=up is None and pid in ("2001", "3001") and str(stars) in ("4", "5"),
-                       pulled_at=date, seen_order=len(batch)-1-index, order_unknown=uncertain,
+                       pulled_at=date, seen_order=len(batch)-1-index,
+                       order_unknown=uncertain or flags.get("order_unknown", False),
+                       gap_before=flags.get("gap_before", False),
                        exchange=json.dumps(meta, ensure_ascii=False) if meta else "")
 
 
@@ -92,7 +98,9 @@ def decode(payload, selection=None):
                 raise InputError("目前只支持国服 SPGF，请选择国服账号")
             uid, server = block["uid"], "cn"
             rows = list(spgf_rows(block))
-            label = "SPGF 1.0 国服（文件不含具体服务器和历史缺口）"
+            label = "SPGF 1.0 国服（不区分具体服务器，其他工具转存可能丢失缺口和顺序争议）"
+            if any(r["gap_before"] for r in rows):
+                label += " 部分历史未衔接。"
             if any(r["order_unknown"] for r in rows):
                 label += " 部分同秒顺序待核对。"
             if any(r["up_unknown"] for r in rows):
@@ -151,6 +159,9 @@ def export_spgf(payload, manual_uid=""):
         known = BY_NAME.get(r["item_name"])
         if known and known[1:] == (r["rarity"], r["item_type"]):
             meta.setdefault("item_id", known[0])
+        flags = {k: True for k in ("order_unknown", "gap_before") if r.get(k)}
+        if flags:
+            meta["silver_ledger"] = flags
         groups[key].append(dict(
             meta, pool_type=pools[key[0]], item_name=r["item_name"],
             item_type=types.get(r["item_type"], "unknown"), rarity=r["rarity"],
