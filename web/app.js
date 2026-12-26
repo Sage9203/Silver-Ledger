@@ -669,6 +669,10 @@ document.addEventListener('DOMContentLoaded', () => {
     history.replaceState(null, '', location.pathname);
     setTimeout(() => { document.title = title; }, 3000);
   }
+  if (location.hash === '#browser-tab') {
+    history.replaceState(null, '', location.pathname);
+    toast('关闭标签页后服务仍会运行，结束使用请点右上角「退出」。');
+  }
   bindEvents();
   lockActions();
   let saved = null;

@@ -28,7 +28,14 @@ py -3.13 -m venv .venv
 
 浏览器会自动打开本地页面。下次在项目目录运行最后一行即可。点击右上角「退出」或按 Ctrl+C 停止服务。只关浏览器标签页会保留服务。
 
-**Windows 桌面模式**　也可将项目内的 `.venv\Scripts\pythonw.exe` 建为快捷方式，在目标后加一个空格和用双引号括起的 `desktop.py` 完整路径。双击优先打开 Brave、Edge 或 Chrome 的独立应用窗口，再次双击可恢复窗口。未找到兼容浏览器时使用系统默认浏览器。关闭独立窗口或按 Alt+F4 会在当前写入结束后停止服务。普通浏览器标签页请使用「退出」。桌面模式单独使用 `%LOCALAPPDATA%\Silver Ledger\ledger.sqlite`，不会自动迁移命令行版的数据。
+### Windows 桌面试用版
+
+在项目虚拟环境中运行 `python -m pip install -r requirements-desktop.txt`。两个快捷方式都指向项目内的 `.venv\Scripts\pythonw.exe`，在目标后加空格和带引号的 `desktop.py` 完整路径。
+
+- **白银账簿**　直接启动，优先使用系统已有的 WebView2 Runtime，启动失败时自动改用默认浏览器。
+- **白银账簿（浏览器版）**　在目标末尾再加 ` --browser`。优先使用默认浏览器的独立窗口，其他浏览器使用普通标签页。单独使用浏览器版只需安装 `requirements.txt`。
+- **切换与退出**　两个入口共用 `%LOCALAPPDATA%\Silver Ledger\ledger.sqlite`、外观和备份，不会自动迁移命令行版数据。再次启动可恢复窗口。浏览器版已打开时会复用该服务，回到桌面版前先退出浏览器版。独立窗口可直接关闭。普通标签页请点右上角「退出」，这会停止所有共用窗口的服务。
+- **窗口设置**　位置和大小保存在账簿目录的 `window.json`，WebView2 使用独立的 `WebView2` 子目录。桌面宿主使用 [pywebview](https://github.com/r0x0r/pywebview)（BSD-3-Clause）与 [pythonnet](https://github.com/pythonnet/pythonnet)（MIT），不附带浏览器运行时。
 
 - **从游戏同步**　先在这台电脑上登录过国服 PC 客户端，再点击「同步记录」。同步时程序使用本机客户端登录状态访问游戏的破幕记录服务。
 - **离线使用**　在「数据管理」中新建空白档案，导入 JSON、CSV 或手动补录。查看已保存的统计无需登录游戏。
