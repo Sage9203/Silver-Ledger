@@ -1,20 +1,28 @@
-# 白银账簿 Silver Ledger
+# 白银账簿 Silver Ledger v1.0.0
 
 [![CI](https://github.com/Sage9203/Silver-Ledger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Sage9203/Silver-Ledger/actions/workflows/ci.yml)
 
-白银账簿是《白银之城》国服的非官方抽卡记录工具。你可以在本机查看各卡池的保底进度、五星时间线和 UP 占比，也可以用 JSON 或 CSV 备份、恢复记录。
+白银账簿是《白银之城》国服的非商业、非官方抽卡记录工具。你可以在本机查看各卡池的保底进度、五星时间线和 UP 占比，也可以用 JSON、CSV 或 SPGF 交换破幕记录。
 
-项目基于 [Wrhyija1379 的 SilverPalaceGachaStats](https://github.com/Wrhyija1379/SilverPalaceGachaStats) 独立开发。感谢原作者和贡献者提供国服同步、本地存储和统计功能。项目仍处于早期开发阶段。
+项目基于 [Wrhyija1379 的 SilverPalaceGachaStats](https://github.com/Wrhyija1379/SilverPalaceGachaStats) 独立开发。感谢原作者和贡献者提供国服同步、本地存储和统计功能。
 
 从左侧导航查看总览、筛选破幕记录、录入珍宝活动或管理备份。「设置」可切换深色、浅色和跟随系统，折叠导航栏后也能通过图标切换页面。
 
-## 这一版改进了什么
+## 下载与启动
+
+[下载 Windows x64 便携版 v1.0.0](https://github.com/Sage9203/Silver-Ledger/releases/download/v1.0.0/Silver-Ledger-1.0.0-windows-x64.zip) · [发行说明与 SHA256](https://github.com/Sage9203/Silver-Ledger/releases/tag/v1.0.0)
+
+1. 完整解压 ZIP，保留 `_internal` 文件夹。无需安装 Python 或 Git。
+2. 双击 **白银账簿.exe**。如果系统缺少 WebView2 或独立窗口打不开，请双击 **白银账簿（浏览器版）.exe**。
+3. 两个入口共用当前 Windows 用户的账簿。更新前请在「数据管理」中立即备份，退出旧版后解压到新目录。换电脑请迁移整本备份，普通记录交换文件不含珍宝活动。
+
+## 记录与统计
 
 - 同一秒抽到多个相同物品时，保留实际次数。如果再次同步时同一组记录的顺序发生冲突，保留原顺序并提示暂时无法确定保底进度。
 - 两段抽取历史无法确认衔接时，仍可查看记录，暂不显示精确保底和剩余抽数。后续同步补齐衔接信息，或出现新的有效保底重置后，可以恢复计算。
 - 分批导入新旧记录时，两种导入顺序都能识别未衔接的区段。恢复 JSON、CSV 备份和删除区段首条记录时，保留影响统计判断的信息。
 
-## 在 Windows 上运行
+## 从源码运行（开发者）
 
 准备好 Git 和 Python 3.13，在 PowerShell 中执行以下命令。
 
@@ -28,7 +36,7 @@ py -3.13 -m venv .venv
 
 浏览器会自动打开本地页面。下次在项目目录运行最后一行即可。点击右上角「退出」或按 Ctrl+C 停止服务。只关浏览器标签页会保留服务。
 
-### Windows 桌面试用版
+### 从源码启动桌面版
 
 在项目虚拟环境中运行 `python -m pip install -r requirements-desktop.txt`。两个快捷方式都指向项目内的 `.venv\Scripts\pythonw.exe`，在目标后加空格和带引号的 `desktop.py` 完整路径。
 
@@ -70,16 +78,18 @@ node tests/test_web.js
 
 开发时可在启动前设置 `$env:SPE_GACHA_DB = "$PWD\data\dev.sqlite"`，使用单独的测试库。参见[协作说明](AGENTS.md)和[长期方向](ROADMAP.md)。
 
-## 构建 Windows x64 便携候选包
+## 构建 Windows x64 便携发行包
 
-在 Windows x64 的独立 Python 3.12 虚拟环境中安装 `packaging/requirements-build.txt`，在项目根目录运行 `python packaging/portable.py <新的输出目录>`。构建脚本核对本机 `web/local-brand/` 下两个验收图标的 SHA256，再生成 ZIP 和校验文件。素材不随源码提交，没有这两份文件时仍可直接从源码运行原创图标版。构建依赖和 Impeccable 均不需要安装到玩家电脑。
+在 Windows x64 的独立 Python 3.12 虚拟环境中安装 `packaging/requirements-build.txt`，在项目根目录运行 `python packaging/portable.py <新的输出目录>`。构建脚本核对本机 `web/local-brand/` 下两个雾宁图标文件的 SHA256，再生成 ZIP 和校验文件。素材不随源码提交，没有这两份文件时仍可直接从源码运行原创图标版。
 
 ## 许可与致谢
 
 代码采用 [MIT 许可证](LICENSE)，保留 SilverPalaceGachaStats 贡献者的版权声明。运行依赖 [Requests](https://github.com/psf/requests) 和 [cryptography](https://github.com/pyca/cryptography) 各自遵循其项目许可证。
 
-本项目与游戏官方无隶属关系。《白银之城》的名称、商标和游戏内容归原权利人所有。
+白银账簿是非商业、非官方的玩家工具，与《白银之城》开发商、发行商无隶属关系。
 
-默认图标为项目自制的 `web/ledger.svg` 和 `web/ledger.ico`。本地可将替代图标放在 `web/local-brand/` 下，页面使用 `wuning.png`，桌面窗口使用 `wuning.ico`。移走该目录后重新启动即可恢复默认图标。
+Windows 便携版的雾宁图标取自[《白银纪事 Vol.3》官方表情](https://www.taptap.cn/moment/883308272482781504?group_id=955839)第二排第四张，经去背和尺寸适配制成。《白银之城》的角色、表情及相关美术归乐元素及其他原权利人所有。项目代码采用 MIT 许可，游戏素材及衍生图标不在该许可范围内。
 
-候选版雾宁图标取自[《白银纪事 Vol.3》官方表情](https://www.taptap.cn/moment/883308272482781504?group_id=955839)第二排第四张，以微信显示截图去背并适配尺寸。原图及衍生素材的权利归原权利人，未纳入代码的 MIT 许可，单独附带素材来源说明。候选包收录不代表已获再发行授权。
+如权利人对素材使用提出异议，维护者将立即移除或替换相关素材。
+
+**切换到原创图标**　退出程序，将 `_internal/web/local-brand/` 移到包外并重新启动，窗口与页面会使用原创账簿图标。桌面快捷方式可手动选择 `_internal/web/ledger.ico`。EXE 内嵌图标固定。源码版默认使用原创图标。

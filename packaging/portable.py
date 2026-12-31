@@ -1,4 +1,4 @@
-"""Build the local Windows x64 candidate from an explicit resource list."""
+"""Build the Windows x64 release from an explicit resource list."""
 import hashlib
 import importlib.metadata as md
 import os

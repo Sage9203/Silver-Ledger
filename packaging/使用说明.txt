@@ -1,4 +1,4 @@
-白银账簿 Silver Ledger  1.0.0-rc.1  ·  Windows x64 本地发行候选版
+白银账簿 Silver Ledger  1.0.0  ·  Windows x64 便携正式版
 
 开始使用
 1. 把整个 ZIP 解压到一个新文件夹，保留 _internal 目录。无需安装 Python 或 Git。
@@ -15,4 +15,4 @@ JSON、CSV 和 SPGF 仅交换普通破幕记录。SPGF 含 UID，其他工具可
 
 图标
 默认使用雾宁。退出程序后，将 _internal\web\local-brand 移到包外，再启动即可在窗口和页面使用原创账簿图标。若要更换桌面快捷方式图标，请在快捷方式属性中选择 _internal\web\ledger.ico。EXE 内嵌图标固定。
-详见「素材来源与权利.txt」与「第三方声明.txt」。本候选包未签名，供本地验收，尚未公开发布。
+详见「素材来源与权利.txt」与「第三方声明.txt」。本版未进行代码签名。请从项目 GitHub Releases 下载，并参考随附的 SHA256 文件核对 ZIP。
