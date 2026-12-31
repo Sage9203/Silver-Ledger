@@ -16,3 +16,6 @@ data/*.backups/
 data/backups/
 data/*.display.json
 data/*.display.tmp
+
+# Local artwork is excluded from source distribution.
+/web/local-brand/

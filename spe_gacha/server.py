@@ -219,6 +219,9 @@ def make_handler(app: App):
 
         # ---- static files
         def _serve_static(self, rel: str):
+            if rel == "brand":
+                local = "local-brand/wuning.png"
+                rel = local if os.path.isfile(os.path.join(app.web_dir, local)) else "ledger.svg"
             rel = rel.lstrip("/")
             full = os.path.abspath(os.path.join(app.web_dir, rel))
             if not full.startswith(app.web_dir + os.sep) and full != app.web_dir:

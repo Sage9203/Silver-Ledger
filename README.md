@@ -75,3 +75,7 @@ node tests/test_web.js
 代码采用 [MIT 许可证](LICENSE)，保留 SilverPalaceGachaStats 贡献者的版权声明。运行依赖 [Requests](https://github.com/psf/requests) 和 [cryptography](https://github.com/pyca/cryptography) 各自遵循其项目许可证。
 
 本项目与游戏官方无隶属关系。《白银之城》的名称、商标和游戏内容归原权利人所有。
+
+默认图标为项目自制的 `web/ledger.svg` 和 `web/ledger.ico`。本地可将替代图标放在 `web/local-brand/` 下，页面使用 `wuning.png`，桌面窗口使用 `wuning.ico`。移走该目录后重新启动即可恢复默认图标。
+
+本地雾宁图标取自[《白银纪事 Vol.3》官方表情](https://www.taptap.cn/moment/883308272482781504?group_id=955839)第二排第四张，以微信显示截图去背并适配尺寸。原图及衍生素材的权利归原权利人，未纳入代码的 MIT 许可，仅供本地验收。未获再发行授权前，发布时须排除整个 `web/local-brand/` 目录。

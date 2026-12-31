@@ -56,7 +56,7 @@ def run(port, tag):
     webview.settings.update(ALLOW_DOWNLOADS=True, OPEN_EXTERNAL_LINKS_IN_BROWSER=True,
                             ALLOW_FILE_URLS=False)
     window = webview.create_window("白银账簿", url, width=1260, height=840,
-                                   min_size=(800, 520), background_color="#101720")
+                                   min_size=(800, 520), background_color="#191821")
     ready = False
     maximized = False
 
@@ -97,7 +97,10 @@ def run(port, tag):
     window.events.before_show += prepare
     window.events.loaded += loaded
     window.events.closing += closing
-    webview.start(gui="edgechromium", icon=str(root / "web/ledger.ico"),
+    icon = root / "web/local-brand/wuning.ico"
+    if not icon.is_file():
+        icon = root / "web/ledger.ico"
+    webview.start(gui="edgechromium", icon=str(icon),
                   private_mode=False, storage_path=str(data / "WebView2"))
     return 0 if ready else 1
 

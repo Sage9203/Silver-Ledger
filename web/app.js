@@ -231,7 +231,7 @@ function renderHero() {
     ['限时五星 UP 占比',o.limitedUpRate == null ? '—' : fmt(o.limitedUpRate) + '%',
       `UP ${fmt(o.limitedUp || 0)} 次，非 UP ${fmt(o.limitedOff || 0)} 次`],
     ['四星',fmt(four),total ? '占比 ' + pct(four/total) : '—'],
-    ['折合水晶',fmt(o.spentCrystals || 0),`每抽 ${state.crystalsPerPull}，含免费抽`],
+    ['折合晶体',fmt(o.spentCrystals || 0),`每抽 ${state.crystalsPerPull}，含免费抽`],
   ];
   $('#hero').innerHTML = metrics.map(([label,value,note]) =>
     `<div><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join('');
@@ -267,7 +267,7 @@ function renderPools() {
     if (st.rate) details.push(`综合概率 ${pct(st.rate)}，期望 ${fmt(st.expectedAvg)} 抽`);
     if (st.unknownUp) details.push(`另有 ${st.unknownUp} 个五星 UP 待核对`);
     if (st.hasUp) details.push(`UP ${st.upCount} 次，非 UP ${st.offCount} 次`);
-    if (st.remainingCrystals != null) details.push(`保底还需至多 ${fmt(st.remainingCrystals)} 水晶`);
+    if (st.remainingCrystals != null) details.push(`保底还需至多 ${fmt(st.remainingCrystals)} 晶体`);
     if (state.poolSync?.[st.poolId]) details.push('更新于 ' + state.poolSync[st.poolId]);
     return `<button class="pool-row" data-pool="${esc(st.poolId)}" title="查看该卡池记录">
       <span><b>${esc(st.poolName)}</b><small>${st.total ? fmt(st.total) + ' 抽' : st.kind === 'motive' ? '动机' : '角色'}</small></span>

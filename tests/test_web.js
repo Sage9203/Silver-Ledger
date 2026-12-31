@@ -48,6 +48,9 @@ async function test() {
   context.fetch = async () => response(state);
   run('bindEvents()');
   await run('loadState(1)');
+  assert.match(get('#hero').innerHTML, /折合晶体/);
+  assert.match(html, /反应釜晶体/);
+  assert.doesNotMatch(html + web('app.js'), /水晶/);
   state.items = [['阿芙', 'char_alf', 4], ['硬币之谜', 'motive_12031001', 3]];
   run('renderManualPools()');
   assert.match(get('#known-items').innerHTML, /阿芙/);
