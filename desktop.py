@@ -1,4 +1,4 @@
-"""Windows desktop entry point. Run with the project virtual environment's pythonw."""
+"""Windows desktop entry point. Run from pythonw or the portable distribution."""
 import ctypes
 import msvcrt
 import os
@@ -89,8 +89,8 @@ def start_native(port, tag):
     from ledger_window import find_window
 
     try:
-        child = subprocess.Popen([sys.executable, str(Path(__file__).with_name("webview_window.py")),
-                                  str(port), "wv-" + tag])
+        host = "--webview" if getattr(sys, "frozen", False) else str(Path(__file__).with_name("webview_window.py"))
+        child = subprocess.Popen([sys.executable, host, str(port), "wv-" + tag])
     except OSError:
         return None
     for _ in range(120):
@@ -194,9 +194,12 @@ def main(browser=False):
 
 if __name__ == "__main__":
     try:
-        main("--browser" in sys.argv)
+        if getattr(sys, "frozen", False) and sys.argv[1:2] == ["--webview"]:
+            from webview_window import run
+            sys.exit(run(int(sys.argv[2]), sys.argv[3]))
+        main("--browser" in sys.argv or Path(sys.executable).stem.endswith("（浏览器版）"))
     except ImportError:
-        alert("缺少运行组件，请检查白银账簿的 Python 环境和依赖。")
+        alert("缺少运行组件，请重新完整解压白银账簿，或检查源码运行环境。")
     except BackupError as exc:
         alert(str(exc))
     except sqlite3.Error:

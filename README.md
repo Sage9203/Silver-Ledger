@@ -70,6 +70,10 @@ node tests/test_web.js
 
 开发时可在启动前设置 `$env:SPE_GACHA_DB = "$PWD\data\dev.sqlite"`，使用单独的测试库。参见[协作说明](AGENTS.md)和[长期方向](ROADMAP.md)。
 
+## 构建 Windows x64 便携候选包
+
+在 Windows x64 的独立 Python 3.12 虚拟环境中安装 `packaging/requirements-build.txt`，在项目根目录运行 `python packaging/portable.py <新的输出目录>`。构建脚本核对本机 `web/local-brand/` 下两个验收图标的 SHA256，再生成 ZIP 和校验文件。素材不随源码提交，没有这两份文件时仍可直接从源码运行原创图标版。构建依赖和 Impeccable 均不需要安装到玩家电脑。
+
 ## 许可与致谢
 
 代码采用 [MIT 许可证](LICENSE)，保留 SilverPalaceGachaStats 贡献者的版权声明。运行依赖 [Requests](https://github.com/psf/requests) 和 [cryptography](https://github.com/pyca/cryptography) 各自遵循其项目许可证。
@@ -78,4 +82,4 @@ node tests/test_web.js
 
 默认图标为项目自制的 `web/ledger.svg` 和 `web/ledger.ico`。本地可将替代图标放在 `web/local-brand/` 下，页面使用 `wuning.png`，桌面窗口使用 `wuning.ico`。移走该目录后重新启动即可恢复默认图标。
 
-本地雾宁图标取自[《白银纪事 Vol.3》官方表情](https://www.taptap.cn/moment/883308272482781504?group_id=955839)第二排第四张，以微信显示截图去背并适配尺寸。原图及衍生素材的权利归原权利人，未纳入代码的 MIT 许可，仅供本地验收。未获再发行授权前，发布时须排除整个 `web/local-brand/` 目录。
+候选版雾宁图标取自[《白银纪事 Vol.3》官方表情](https://www.taptap.cn/moment/883308272482781504?group_id=955839)第二排第四张，以微信显示截图去背并适配尺寸。原图及衍生素材的权利归原权利人，未纳入代码的 MIT 许可，单独附带素材来源说明。候选包收录不代表已获再发行授权。
