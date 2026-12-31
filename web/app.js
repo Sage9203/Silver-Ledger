@@ -115,19 +115,29 @@ async function loadState(accountId) {
 
 // --------------------------------------------------------------------------- rendering
 
+const compactAccounts = matchMedia('(max-width: 1100px)');
+function updateAccountLabels() {
+  const select = $('#account-select');
+  for (const option of select.options) {
+    option.label = compactAccounts.matches ? option.dataset.name || option.text : option.text;
+  }
+  select.title = select.selectedOptions[0]?.text || '';
+}
+
 function render() {
   if (!state) return;
   if (typeof applyDisplay === 'function') applyDisplay(state.display);
   const accounts = state.accounts || [];
   const select = $('#account-select');
   select.innerHTML = accounts.length
-    ? accounts.map((a) => `<option value="${a.id}">${esc(a.displayName)} · 破幕 ${a.pulls} 抽</option>`).join('')
+    ? accounts.map((a) => `<option value="${a.id}" data-name="${esc(a.displayName)}">${esc(a.displayName)} · 破幕 ${a.pulls} 抽</option>`).join('')
     : '<option value="">尚未创建档案</option>';
   select.disabled = accounts.length === 0;
   if (state.activeAccountId !== null && state.activeAccountId !== undefined) {
     select.value = String(state.activeAccountId);
   }
 
+  updateAccountLabels();
   const hasAccount = state.activeAccountId !== null && state.activeAccountId !== undefined;
   $('#empty-state').hidden = hasAccount;
   $('#dashboard').hidden = !hasAccount;
@@ -221,7 +231,7 @@ function renderHero() {
     ['限时五星 UP 占比',o.limitedUpRate == null ? '—' : fmt(o.limitedUpRate) + '%',
       `UP ${fmt(o.limitedUp || 0)} 次，非 UP ${fmt(o.limitedOff || 0)} 次`],
     ['四星',fmt(four),total ? '占比 ' + pct(four/total) : '—'],
-    ['折合水晶',fmt(o.spentCrystals || 0),`每抽 ${state.crystalsPerPull}，含免费抽`],
+    ['折合晶体',fmt(o.spentCrystals || 0),`每抽 ${state.crystalsPerPull}，含免费抽`],
   ];
   $('#hero').innerHTML = metrics.map(([label,value,note]) =>
     `<div><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join('');
@@ -235,7 +245,7 @@ function renderPools() {
     const complete = st.poolId === '4001' && st.pityStatus === 'debut_limit' &&
       st.total === st.hardPity && !st.historyError && !st.coverage?.hasUnverifiedBoundary;
     const warning = {
-      continuity_unknown:'记录未衔接', order_unknown:'同秒顺序待核对', up_unknown:'五星 UP 待核对',
+      continuity_unknown:'记录未衔接，点此查看', order_unknown:'同秒顺序待核对', up_unknown:'五星 UP 待核对',
       invalid:'保底未重置，请核对记录', debut_limit:'已达首演上限，请核对记录',
     }[st.pityStatus];
     const ratio = Math.min(100, 100 * st.currentPity / st.hardPity);
@@ -257,7 +267,7 @@ function renderPools() {
     if (st.rate) details.push(`综合概率 ${pct(st.rate)}，期望 ${fmt(st.expectedAvg)} 抽`);
     if (st.unknownUp) details.push(`另有 ${st.unknownUp} 个五星 UP 待核对`);
     if (st.hasUp) details.push(`UP ${st.upCount} 次，非 UP ${st.offCount} 次`);
-    if (st.remainingCrystals != null) details.push(`保底还需至多 ${fmt(st.remainingCrystals)} 水晶`);
+    if (st.remainingCrystals != null) details.push(`保底还需至多 ${fmt(st.remainingCrystals)} 晶体`);
     if (state.poolSync?.[st.poolId]) details.push('更新于 ' + state.poolSync[st.poolId]);
     return `<button class="pool-row" data-pool="${esc(st.poolId)}" title="查看该卡池记录">
       <span><b>${esc(st.poolName)}</b><small>${st.total ? fmt(st.total) + ' 抽' : st.kind === 'motive' ? '动机' : '角色'}</small></span>
@@ -309,6 +319,8 @@ function renderPoolFilter() {
   sel.value = filterPool;
 }
 
+const sourceText = { official: '游戏同步', import: '导入', manual: '手动' };
+
 function renderRecords() {
   const body = $('#records-body');
   const all = state.records || [];
@@ -332,11 +344,10 @@ function renderRecords() {
   const shown = list.slice(start, start + PAGE_SIZE);
   $('#record-count').textContent = list.length === all.length ? `共 ${fmt(all.length)} 条记录` :
     `共 ${fmt(all.length)} 条记录，筛选后 ${fmt(list.length)} 条`;
-  const sourceText = { official: '游戏同步', import: '导入', manual: '手动' };
   if (!shown.length) {
     body.innerHTML = '<tr><td colspan="8" class="muted" style="padding:22px 12px;text-align:center;">没有匹配的记录</td></tr>';
   } else {
-    body.innerHTML = shown.map((r) => `
+    body.innerHTML = shown.map((r, i) => `
       <tr>
         <td class="date">${esc(r.pulledAt)}</td>
         <td>${esc(r.itemType || '—')}</td>
@@ -345,7 +356,7 @@ function renderRecords() {
         <td class="rarity-${r.rarity}">${'★'.repeat(r.rarity || 3)}</td>
         <td>${r.isUp === null ? '待核对' : r.isUp ? '<span class="upmark">UP</span>' : (limited.has(r.poolId) && r.rarity >= 4 ? '非 UP' : '—')}</td>
         <td class="muted">${esc(sourceText[r.source] || r.source || '')}</td>
-        <td><button class="del-btn" type="button" data-id="${r.id}" title="删除这一条记录">✕</button></td>
+        <td><button class="del-btn" type="button" data-id="${r.id}" aria-label="删除本页第 ${i + 1} 行的${esc(r.itemName)}" title="删除本页第 ${i + 1} 行">删除</button></td>
       </tr>`).join('');
   }
   $('#pager').hidden = $('#pager-bottom').hidden = pages === 1;
@@ -458,10 +469,18 @@ async function addManual(ev) {
   }
 }
 
-async function deleteRecord(pullId) {
+async function deleteRecord(pullId, row) {
   if (busy || loading || !state) return;
   const rec = state.records.find((r) => r.id === pullId);
-  if (!rec || !confirm('确定删除「' + rec.itemName + '」？' + (rec.source === 'official' ? '下次官方同步可能恢复。' : '此操作不可撤销。'))) return;
+  if (!rec) return;
+  const warning = rec.source === 'official' ? '下次官方同步可能恢复。' : '此操作不可撤销。';
+  const details = [
+    `确定删除本页第 ${row} 行的「${rec.itemName}」？`,
+    `${rec.rarity} 星${rec.itemType || ''} · ${rec.poolName} · ${sourceText[rec.source] || rec.source || '来源未知'}`,
+    rec.pulledAt,
+    warning,
+  ];
+  if (!confirm(details.join('\n'))) return;
   const res = await postJson('/api/records/delete', { accountId: state.activeAccountId, id: pullId });
   if (res.ok) { showNotice('已删除 1 条记录', 'ok', 2000); await reload(); }
   else showNotice('删除失败：' + (res.error || '未知错误'), 'err', 4000);
@@ -604,6 +623,7 @@ async function backupAction(action) {
 }
 
 function bindEvents() {
+  compactAccounts.addEventListener('change', updateAccountLabels);
   $('#backup-now').addEventListener('click', () => backupAction('create'));
   $('#backup-open').addEventListener('click', () => backupAction('open'));
   $('#backup-restore').addEventListener('click', () => backupAction('restore'));
@@ -634,7 +654,7 @@ function bindEvents() {
   $('#record-search').addEventListener('input', (ev) => { filterSearch = ev.target.value; recordPage = 1; renderRecords(); });
   $('#records-body').addEventListener('click', (ev) => {
     const btn = ev.target.closest('.del-btn');
-    if (btn) deleteRecord(Number(btn.dataset.id));
+    if (btn) deleteRecord(Number(btn.dataset.id), btn.closest('tr').sectionRowIndex + 1);
   });
   for (const id of ['prev-page', 'prev-bottom']) {
     $('#' + id).addEventListener('click', () => turnPage(recordPage - 1));
@@ -668,6 +688,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.title = title + ' ' + location.hash.slice(1);
     history.replaceState(null, '', location.pathname);
     setTimeout(() => { document.title = title; }, 3000);
+  }
+  if (location.hash === '#browser-tab') {
+    history.replaceState(null, '', location.pathname);
+    toast('关闭标签页后服务仍会运行，结束使用请点右上角「退出」。');
   }
   bindEvents();
   lockActions();

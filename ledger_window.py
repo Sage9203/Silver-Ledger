@@ -13,32 +13,34 @@ user.GetPropW.restype = wintypes.HANDLE
 
 
 def browsers():
-    names = {"Brave": ("BraveSoftware/Brave-Browser", "brave.exe"),
-             "Edge": ("Microsoft/Edge", "msedge.exe"),
-             "Chrome": ("Google/Chrome", "chrome.exe")}
+    names = {"msedgehtm": ("Microsoft/Edge", "msedge.exe"),
+             "chromehtml": ("Google/Chrome", "chrome.exe"),
+             "bravehtml": ("BraveSoftware/Brave-Browser", "brave.exe")}
     try:
         key = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as reg:
             default = winreg.QueryValueEx(reg, "ProgId")[0]
     except OSError:
-        default = ""
-    for name in sorted(names, key=lambda n: n not in default):
+        return
+    for name in names:
+        if not default.lower().startswith(name):
+            continue
         folder, exe = names[name]
         for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
             try:
                 path = Path(winreg.QueryValue(hive, rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe}"))
-                if path.is_file():
+                if path.name.lower() == exe and path.is_file():
                     yield path
-                    break
+                    return
             except OSError:
                 pass
         else:
             for base in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
                 if base in os.environ:
                     path = Path(os.environ[base]) / folder / "Application" / exe
-                    if path.is_file():
+                    if path.name.lower() == exe and path.is_file():
                         yield path
-                        break
+                        return
 
 
 def find_window(tag, launching=False):

@@ -10,7 +10,7 @@ const elements = new Map();
 function get(selector) {
   assert.ok(html.includes('id="' + selector.slice(1) + '"'), 'missing ' + selector);
   if (!elements.has(selector)) elements.set(selector, {
-    innerHTML: '', value: '', textContent: '', events: {},
+    innerHTML: '', options: [], selectedOptions: [], value: '', textContent: '', events: {},
     addEventListener(event, action) { this.events[event] = action; },
     querySelectorAll() { return []; },
     removeAttribute() {}, setAttribute() {}, getAttribute() {}, reset() {}, scrollIntoView() {},
@@ -21,6 +21,7 @@ const document = { addEventListener() {}, querySelector: get, querySelectorAll: 
 const posted = [];
 let confirmMessage;
 const context = vm.createContext({
+  matchMedia: () => ({ matches: false, addEventListener() {} }),
   document, console, setTimeout: () => 1, clearTimeout() {},
   confirm(message) { confirmMessage = message; return false; },
   fetch: async (url, options) => {
@@ -47,6 +48,9 @@ async function test() {
   context.fetch = async () => response(state);
   run('bindEvents()');
   await run('loadState(1)');
+  assert.match(get('#hero').innerHTML, /折合晶体/);
+  assert.match(html, /反应釜晶体/);
+  assert.doesNotMatch(html + web('app.js'), /水晶/);
   state.items = [['阿芙', 'char_alf', 4], ['硬币之谜', 'motive_12031001', 3]];
   run('renderManualPools()');
   assert.match(get('#known-items').innerHTML, /阿芙/);
@@ -66,6 +70,7 @@ async function test() {
     run('renderPools()');
     const card = get('#pool-grid').innerHTML;
     assert.match(card, /暂无法确定/);
+    if (pityStatus === 'continuity_unknown') assert.match(card, /记录未衔接，点此查看/);
     assert.doesNotMatch(card, /最多再抽|null 抽/);
   }
   state.stats.pools[0] = original;
@@ -109,6 +114,13 @@ async function test() {
   run("filterSearch = 'none'; focusPool('2001')");
   assert.match(get('#record-count').textContent, /共 301 条记录/);
   const select = get('#account-select');
+  const option = { dataset: { name: '演示档案' }, text: '演示档案 · 破幕 301 抽' };
+  select.options = select.selectedOptions = [option];
+  run('compactAccounts.matches = true; updateAccountLabels()');
+  assert.equal(option.label, '演示档案');
+  assert.equal(select.title, option.text);
+  run('compactAccounts.matches = false; updateAccountLabels()');
+  assert.equal(option.label, option.text);
   select.value = '2';
   let fail;
   context.fetch = () => new Promise((_, reject) => { fail = reject; });
@@ -122,6 +134,17 @@ async function test() {
   assert.equal(run('state.activeAccountId'), 1);
   await run('deleteAccount()');
   assert.match(confirmMessage, /「A」.*301/);
+  for (const i of [3, 7]) Object.assign(state.records[i], {
+    itemName: '同名', pulledAt: '2026-12-15 10:00:00', poolName: '限时剧目', source: 'import',
+  });
+  get('#record-search').events.input({target:{value:'同名'}});
+  assert.match(get('#records-body').innerHTML, /删除本页第 2 行的同名/);
+  await run('deleteRecord(7, 2)');
+  assert.match(confirmMessage, /第 2 行的「同名」.*限时剧目.*导入.*2026-12-15 10:00:00.*不可撤销/s);
+  state.records[3].source = 'official';
+  await run('deleteRecord(3, 1)');
+  assert.match(confirmMessage, /第 1 行.*游戏同步.*同步可能恢复/s);
+  get('#record-search').events.input({target:{value:''}});
   context.fetch = async (url, options) => {
     if (options) posted.push(options);
     return response({ok: true});

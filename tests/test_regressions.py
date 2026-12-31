@@ -321,6 +321,30 @@ class LocalApiTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.app.state(999)
 
+    def test_brand_uses_local_artwork_only_when_available(self):
+        with tempfile.TemporaryDirectory() as web, patch.object(self.app, "web_dir", web):
+            with open(os.path.join(web, "ledger.svg"), "wb") as out:
+                out.write(b"<svg/>")
+            server = make_server(self.app)
+            self.addCleanup(server.server_close)
+            threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+            self.addCleanup(server.shutdown)
+
+            def logo():
+                conn = HTTPConnection(*server.server_address, timeout=3)
+                try:
+                    conn.request("GET", "/static/brand")
+                    resp = conn.getresponse()
+                    return resp.getheader("Content-Type"), resp.read()
+                finally:
+                    conn.close()
+
+            self.assertEqual(logo(), ("image/svg+xml", b"<svg/>"))
+            os.mkdir(os.path.join(web, "local-brand"))
+            with open(os.path.join(web, "local-brand", "wuning.png"), "wb") as out:
+                out.write(b"local logo")
+            self.assertEqual(logo(), ("image/png", b"local logo"))
+
     def test_loopback_write_headers_and_import_account(self):
         with self.assertRaises(ValueError):
             make_server(self.app, "0.0.0.0")

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/webview2-daily]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -28,9 +28,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install -r requirements-desktop.txt
       - run: python -m pip check
-      - run: python -m compileall -q app.py desktop.py ledger_window.py spe_gacha tests
+      - run: python -m compileall -q app.py desktop.py ledger_window.py webview_window.py spe_gacha tests
       - run: node --check web/app.js
       - run: node --check web/events.js
       - run: node --check web/shell.js

@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>白银账簿 · Silver Ledger</title>
-  <link rel="icon" href="/static/ledger.svg">
+  <link rel="icon" href="/static/brand">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <aside>
-    <div class="brand"><img src="/static/ledger.svg" alt=""><div>白银账簿<small>Silver Ledger</small></div></div>
+    <div class="brand"><img src="/static/brand" alt=""><div>白银账簿<small>Silver Ledger</small></div></div>
     <nav aria-label="主导航">
       <button id="normal-tab" title="总览" aria-label="总览" data-page="overview" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>总览</span></button>
       <button id="records-tab" title="破幕记录" aria-label="破幕记录" data-page="records-block" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h14v18H6zM3 7h4m-4 5h4m-4 5h4M10 8h6m-6 5h6"/></svg><span>破幕记录</span></button>
@@ -118,7 +118,7 @@
                 <th>星级</th>
                 <th>UP</th>
                 <th>来源</th>
-                <th></th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody id="records-body"></tbody>
@@ -185,7 +185,7 @@
         <div class="data-grid">
           <div class="panel">
             <h3>破幕记录交换</h3>
-            <p class="muted small">JSON 和 CSV 只包含当前档案的破幕记录，不含珍宝活动。换电脑请使用整本备份。</p>
+            <p class="muted small">仅交换当前档案的破幕记录，不含珍宝活动。跨工具用 SPGF，文件含 UID。换电脑请备份整本账簿。</p>
             <div class="btn-row">
               <a id="export-json" class="btn" href="#" download>导出 JSON</a>
               <a id="export-csv" class="btn" href="#" download>导出 CSV</a>
@@ -223,18 +223,22 @@
       </div>
     </section>
     <section id="about" class="panel" hidden>
-      <div class="brand"><img src="/static/ledger.svg" alt=""><div>白银账簿<small>Silver Ledger</small></div></div>
-      <p>《白银之城》非官方抽卡记录工具，与游戏开发商、发行商无关联。</p>
-      <p>开发版 v<span id="version"></span>　<a href="https://github.com/Sage9203/Silver-Ledger" target="_blank" rel="noopener">Sage9203 / Silver-Ledger</a></p>
+      <div class="brand"><img src="/static/brand" alt=""><div>白银账簿<small>Silver Ledger</small></div></div>
+      <p>白银账簿是非商业、非官方的玩家工具，与《白银之城》开发商、发行商无隶属关系。</p>
+      <p>版本 v<span id="version"></span>　<a href="https://github.com/Sage9203/Silver-Ledger" target="_blank" rel="noopener">Sage9203 / Silver-Ledger</a></p>
       <h3>开源与致谢</h3>
       <p>基于 <a href="https://github.com/Wrhyija1379/SilverPalaceGachaStats" target="_blank" rel="noopener">Wrhyija1379 / SilverPalaceGachaStats</a> 开发。感谢原作者和所有贡献者。</p>
       <p>Copyright © 2026 SilverPalaceGachaStats contributors　<a href="https://github.com/Sage9203/Silver-Ledger/blob/main/LICENSE" target="_blank" rel="noopener">MIT 许可证</a></p>
+      <h3>图标与素材</h3>
+      <p>便携版默认使用雾宁图标，取自<a href="https://www.taptap.cn/moment/883308272482781504?group_id=955839" target="_blank" rel="noopener">《白银纪事 Vol.3》官方表情</a>第二排第四张，另附原创账簿图标。</p>
+      <p>《白银之城》的角色、表情及相关美术归乐元素及其他原权利人所有。项目代码采用 MIT 许可，游戏素材及衍生图标不在该许可范围内。</p>
+      <p>如权利人对素材使用提出异议，维护者将立即移除或替换相关素材。</p>
       <h3>隐私与存储</h3>
       <p>账簿和备份保存在本机。同步使用本机国服登录状态，只读查询游戏记录。截图由 Windows 本地识别，识别后不留存。请勿公开含账号信息的备份。</p>
       <details><summary>统计规则与记录范围</summary>
         <p>游戏记录可能延迟约一小时，通常可查询最近六个月。历史缺失或同秒顺序不明时，保底进度可能只能显示下限或暂时无法确定。</p>
         <p>限时剧目和限时独白分别按 100 抽和 80 抽计算 UP 保底，非 UP 五星不重置。固定池按 80 抽计算五星保底，首演剧目上限为 50 抽。</p>
-        <p>平均五星抽数为总抽数除以五星数，包含尚未出五星的抽数。每抽按 160 水晶折合，包含免费抽，不代表实际支出。珍宝活动单独统计。</p>
+        <p>平均五星抽数为总抽数除以五星数，包含尚未出五星的抽数。每抽按 160 反应釜晶体折合，包含免费抽，不代表实际支出。珍宝活动单独统计。</p>
       </details>
     </section>
   </main>
