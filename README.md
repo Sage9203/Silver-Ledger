@@ -1,4 +1,4 @@
-# 白银账簿 Silver Ledger v1.0.0
+# 白银账簿 Silver Ledger v1.0.1
 
 [![CI](https://github.com/Sage9203/Silver-Ledger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Sage9203/Silver-Ledger/actions/workflows/ci.yml)
 
@@ -10,7 +10,9 @@
 
 ## 下载与启动
 
-[下载 Windows x64 便携版 v1.0.0](https://github.com/Sage9203/Silver-Ledger/releases/download/v1.0.0/Silver-Ledger-1.0.0-windows-x64.zip) · [发行说明与 SHA256](https://github.com/Sage9203/Silver-Ledger/releases/tag/v1.0.0)
+[下载 Windows x64 便携版 v1.0.1](https://github.com/Sage9203/Silver-Ledger/releases/download/v1.0.1/Silver-Ledger-1.0.1-windows-x64.zip) · [发行说明与 SHA256](https://github.com/Sage9203/Silver-Ledger/releases/tag/v1.0.1)
+
+v1.0.0 用户如遇五池均提示「无法连接游戏登录服务」，请升级到 v1.0.1 并将快捷方式指向新目录。无需调整代理或安装证书。
 
 1. 完整解压 ZIP，保留 `_internal` 文件夹。无需安装 Python 或 Git。
 2. 双击 **白银账簿.exe**。如果系统缺少 WebView2 或独立窗口打不开，请双击 **白银账簿（浏览器版）.exe**。
@@ -79,6 +81,8 @@ node tests/test_web.js
 开发时可在启动前设置 `$env:SPE_GACHA_DB = "$PWD\data\dev.sqlite"`，使用单独的测试库。参见[协作说明](AGENTS.md)和[长期方向](ROADMAP.md)。
 
 ## 构建 Windows x64 便携发行包
+
+构建时检查 Python 的 TLS 初始化。若构建环境附带 `codex-rejected-cas.pem`，构建脚本会将该拒信清单原样打包，并在生成 SHA256 前校验 ZIP 中的内容。发布前请从最终 ZIP 解压，在隔离账簿上分别用两个入口完成五池同步和重复同步，确认未新增重复记录。
 
 在 Windows x64 的独立 Python 3.12 虚拟环境中安装 `packaging/requirements-build.txt`，在项目根目录运行 `python packaging/portable.py <新的输出目录>`。构建脚本核对本机 `web/local-brand/` 下两个雾宁图标文件的 SHA256，再生成 ZIP 和校验文件。素材不随源码提交，没有这两份文件时仍可直接从源码运行原创图标版。
 

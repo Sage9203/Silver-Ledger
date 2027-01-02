@@ -4,6 +4,7 @@ import importlib.metadata as md
 import os
 from pathlib import Path
 import shutil
+import ssl
 import subprocess
 import sys
 import zipfile
@@ -20,6 +21,23 @@ ART = {"wuning.ico": "06f2cca9d54604cd3258b724aad905f82b9a432ad18eeaa444f97098ed
        "wuning.png": "07fc960b3e8cbe1cc1ab910b8d7b0acff0c7d3c3fcb888549f8726d4c3e47b75"}
 
 
+def tls_data():
+    # Some Python distributions load this distrust list in SSLContext.__new__.
+    # Ordinary CPython has no such dependency. Never substitute a different CA list.
+    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    pem = Path(ssl.__file__).with_name("codex-rejected-cas.pem")
+    return ["--add-data", f"{pem}{os.pathsep}."] if pem.is_file() else []
+
+
+def verify_tls_bundle(archive):
+    data = tls_data()
+    if data:
+        pem = Path(ssl.__file__).with_name("codex-rejected-cas.pem")
+        with zipfile.ZipFile(archive) as z:
+            if z.read(f"{NAME}/_internal/{pem.name}") != pem.read_bytes():
+                raise ValueError("Packaged TLS distrust list differs from build runtime")
+
+
 def freeze(out):
     args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed",
             "--noupx", "--distpath", str(out), "--workpath", str(out / "build"),
@@ -30,6 +48,7 @@ def freeze(out):
             "--exclude-module", "pytest", "--exclude-module", "IPython",
             "--icon", str(ROOT / "web/local-brand/wuning.ico"),
             "--version-file", str(ROOT / "packaging/version.txt")]
+    args.extend(tls_data())
     resources = FILES.copy()
     for filename, expected in ART.items():
         path = ROOT / "web/local-brand" / filename
@@ -89,6 +108,7 @@ def bundle(out):
         for p in sorted(folder.rglob("*")):
             if p.is_file():
                 z.write(p, p.relative_to(out))
+    verify_tls_bundle(archive)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", "ascii")
     print(archive.name, archive.stat().st_size, digest)

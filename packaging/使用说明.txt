@@ -1,4 +1,4 @@
-白银账簿 Silver Ledger  1.0.0  ·  Windows x64 便携正式版
+白银账簿 Silver Ledger  1.0.1  ·  Windows x64 便携正式版
 
 开始使用
 1. 把整个 ZIP 解压到一个新文件夹，保留 _internal 目录。无需安装 Python 或 Git。
